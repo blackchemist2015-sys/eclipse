@@ -21,6 +21,45 @@ import numpy as np  # noqa: E402
 from matplotlib import patheffects as pe  # noqa: E402
 from matplotlib.patches import Circle, FancyBboxPatch, Rectangle, Wedge, Ellipse, Polygon as MPoly  # noqa: E402,F401
 
+# The Arabic Noto fonts declare very tall "typo" line metrics (about 2.1 em for Noto Sans Arabic), and matplotlib >= 3.11
+# spaces lines by them, so multi-line Arabic text came out nearly double-spaced. Rescale the line spacing to the
+# height a Latin font would use.
+import matplotlib.text as _mtext  # noqa: E402
+from matplotlib.font_manager import fontManager as _fm, get_font as _get_font  # noqa: E402
+
+_TYPO = {}
+
+
+def _typo_height(fp):
+    key = hash(fp)
+    if key not in _TYPO:
+        try:
+            f = _get_font(_fm._find_fonts_by_props(fp))
+            o = f.get_sfnt_table("OS/2")
+            _TYPO[key] = (o["sTypoAscender"] - o["sTypoDescender"] + o["sTypoLineGap"]) / f.get_sfnt_table("head")["unitsPerEm"]
+        except Exception:
+            _TYPO[key] = 1.2
+    return _TYPO[key]
+
+
+_orig_get_layout = _mtext.Text._get_layout
+
+
+def _get_layout(self, renderer):
+    ls = self._linespacing
+    if ls == "normal" or isinstance(ls, (int, float)):
+        h = _typo_height(self._fontproperties)
+        if h > 1.3:
+            self._linespacing = (1.2 if ls == "normal" else ls) * 1.2 / h
+            try:
+                return _orig_get_layout(self, renderer)
+            finally:
+                self._linespacing = ls
+    return _orig_get_layout(self, renderer)
+
+
+_mtext.Text._get_layout = _get_layout
+
 from eclipse2027 import i18n as I  # noqa: E402
 
 I.set_lang("ar")
@@ -140,11 +179,19 @@ def make_room_for_footer(fig, gap_px=6):
     fig.set_size_inches(W, H2, forward=True)
 
 
+_NBSP = "\u00a0"
+
+
 def wrap(text, width):
-    """Wrap Arabic text by characters (logical order); each line is shaped separately."""
+    """Wrap Arabic text by characters (logical order); each line is shaped separately.
+
+    A Latin term in parentheses, e.g. «(Tracking mount)», is never split across lines: a broken Latin group shows its
+    words in the wrong order inside right-to-left text."""
+    import re
     out = []
     for para in text.split("\n"):
-        out.extend(textwrap.wrap(para, width) or [""])
+        para = re.sub(r"\([A-Za-z0-9][^()]*\)", lambda m: m.group(0).replace(" ", _NBSP), para)
+        out.extend(line.replace(_NBSP, " ") for line in (textwrap.wrap(para, width, break_long_words=False) or [""]))
     return "\n".join(out)
 
 
@@ -383,3 +430,53 @@ def photo_page(chapter, slug, title, subtitle, images, text, credit, caption, W=
     fig.text(0.965, 1.78 / H, wrap(text, 100), ha="right", va="top", fontsize=10, color="white", linespacing=1.3)
     footer(fig, credit, color="#c9d3e3")
     return save(fig, chapter, slug, caption, "photo")
+
+
+def timeline_page(title, subtitle, events, note="", W=8.6, size=10.4, highlight=("٢٠٢٧",)):
+    """A two-sided vertical timeline sized to its text: events alternate left/right of a central line, in order.
+
+    events: [(date, text)]. Returns the figure (the caller saves it)."""
+    col_in = W * 0.5 - 0.55
+    chars = max(24, int(col_in * 72 / (size * 0.50)))
+    tmp = plt.figure(figsize=(W, 10))
+    r = tmp.canvas.get_renderer()
+    blocks = []
+    for when, what in events:
+        w = wrap(what, chars)
+        t = tmp.text(0, 0.5, w, fontsize=size, fontfamily=BODY, linespacing=1.4)
+        blocks.append((when, w, t.get_window_extent(r).height / tmp.dpi + 0.30))   # + the date line
+    plt.close(tmp)
+    # lay out in inches from the top: each event on the side whose column is free, never above the previous event
+    cursor = {+1: 0.0, -1: 0.0}
+    ys, sides, prev = [], [], -0.35
+    for k, (_, _, hb) in enumerate(blocks):
+        side = +1 if cursor[+1] <= cursor[-1] else -1
+        y = max(cursor[side], prev + 0.42)
+        ys.append(y)
+        sides.append(side)
+        cursor[side] = y + hb + 0.16
+        prev = y
+    body = max(cursor.values())
+    H = 1.55 + body + 0.65
+    fig = page(W, H)
+    ax = canvas(fig)
+    header(fig, title, subtitle)
+    top = H - 1.5
+    ax.plot([0.5, 0.5], [(top + 0.05) / H, (top - body + 0.1) / H], color=LINE, lw=3, zorder=1)
+    for (when, w, hb), y, side in zip(blocks, ys, sides):
+        yy = (top - y) / H
+        hl = any(h in when for h in highlight)
+        col = RED if hl else BLUE[8]
+        ax.add_patch(Circ(ax, (0.5, yy - 0.06 / H), 0.011, fc=col, ec="white", lw=1.5, zorder=3))
+        x = 0.5 + side * 0.03
+        ha = "right" if side < 0 else "left"
+        # Arabic reads right to left: the right column is right-aligned at its outer edge, the left column at the line
+        tx = 0.965 if side > 0 else 0.47
+        ax.plot([0.5, x], [yy - 0.06 / H] * 2, color=col, lw=1.2, zorder=2)
+        ax.text(tx, yy, when, ha="right", va="top", fontsize=size + 0.8, fontweight="bold", color=RED if hl else BLUE[10],
+                fontfamily=TITLE)
+        ax.text(tx, yy - 0.30 / H, w, ha="right", va="top", fontsize=size, color=INK, fontfamily=BODY, linespacing=1.4,
+                multialignment="right")
+    if note:
+        footer(fig, note)
+    return fig

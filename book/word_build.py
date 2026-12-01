@@ -59,6 +59,18 @@ def main():
     tmp = os.path.join(HERE, "word", "manuscript_img.json")
     json.dump(spec, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
     subprocess.run(["node", os.path.join(HERE, "make_docx.js"), tmp, OUT], check=True)
+    # second pass: page numbers for the static table of contents, from a LibreOffice layout of the first pass
+    try:
+        from toc_pages import headings_pages
+        pages = headings_pages(OUT)
+        spec["toc_pages"] = pages
+        json.dump(spec, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
+        subprocess.run(["node", os.path.join(HERE, "make_docx.js"), tmp, OUT], check=True)
+        if headings_pages(OUT) != pages:
+            print("warning: contents page numbers shifted after the second pass")
+        print("contents:", len(pages), "headings")
+    except Exception as e:   # LibreOffice missing: the contents table keeps a blank page column
+        print("contents page numbers skipped:", e)
 
 
 if __name__ == "__main__":

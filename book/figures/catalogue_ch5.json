@@ -246,5 +246,29 @@
   "file": "figures/ch5/fig_5_31_camera_screen_filter.png",
   "caption": "الشمس المكسوفة جزئيًا على شاشة الكاميرا مع مرشح شمسي أمام العدسة.",
   "kind": "photo"
+ },
+ {
+  "chapter": 5,
+  "number": "5-32",
+  "number_ar": "٣٢-٥",
+  "file": "figures/ch5/fig_5_32_hdr_corona_example.png",
+  "caption": "مثال توضيحي لتصوير الهالة بتعريضات متعددة ودمجها (HDR).",
+  "kind": "photo"
+ },
+ {
+  "chapter": 5,
+  "number": "5-33",
+  "number_ar": "٣٣-٥",
+  "file": "figures/ch5/fig_5_33_landscape_corona_example.png",
+  "caption": "الهالة مع الأفق والمرصد في صورة واسعة (ESO).",
+  "kind": "photo"
+ },
+ {
+  "chapter": 5,
+  "number": "5-34",
+  "number_ar": "٣٤-٥",
+  "file": "figures/ch5/fig_5_34_sequence_composite_example.png",
+  "caption": "صورة مركّبة لمراحل الكسوف (ناسا).",
+  "kind": "photo"
  }
 ]

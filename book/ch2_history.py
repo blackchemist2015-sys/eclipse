@@ -5,8 +5,8 @@ import os
 import numpy as np
 
 import mapkit as MK
-from common import (asp, A, BLUE, BODY, CARD, Circ, GREEN, INK, INK2, LINE, MUTED, NAVY, ORANGE, PAPER, RED, ROOT, SUN,
-                    SUN_DEEP, TITLE, arabic_ticks, arrow, canvas, card, corona, footer, halo, header, mirror_y,
+from common import (timeline_page, asp, A, BLUE, BODY, CARD, Circ, GREEN, INK, INK2, LINE, MUTED, NAVY, ORANGE, PAPER, RED, ROOT, SUN,
+                    SUN_DEEP, TITLE, arabic_ticks, eclipse_phase, arrow, canvas, card, corona, footer, halo, header, mirror_y,
                     moon_disk, number_badge, page, para, plt, save, style_axes, sun_disk, wrap, write_catalogue)
 from eclipse2027 import circumstances as C, engine as E, i18n as I
 from history_calc import GREG_MONTHS, HIJRI_MONTHS, hijri_from_jd, scan_historic, summarize
@@ -35,9 +35,6 @@ def hijri_ar(jd):
 
 # ------------------------------------------------------------------ timeline
 def fig_timeline(next_luxor=None):
-    fig = page(7.4, 11.2)
-    ax = canvas(fig)
-    header(fig, "الكسوف في مصر عبر العصور", "محطات مختارة من الأسطورة إلى الحساب الدقيق")
     ev = [("مصر القديمة", "أسطورة «رع» و«أبوفيس»: الأفعى التي تتربص بمركب الشمس، وقد رأى فيها بعض الباحثين صدى للظواهر التي تحجب الشمس."),
           ("١٤ مايو ١٣٣٨ ق.م", "كسوف كلي يمر ظله فوق أخت-آتون (تل العمارنة) بحساب الفلكيين؛ وربطه بحكم إخناتون اجتهاد."),
           ("٥٢ و٥١ ق.م", "خسوف كلي للقمر وكسوف حلقي للشمس يقرؤهما الباحثون في سقف معبد دندرة."),
@@ -50,44 +47,148 @@ def fig_timeline(next_luxor=None):
           ]
     if next_luxor:
         ev.append(next_luxor)
-    top, bot = 0.845, 0.085
-    step = (top - bot) / (len(ev) - 1)
-    ax.plot([0.74, 0.74], [bot, top], color=LINE, lw=3, zorder=1)
-    for i, (when, what) in enumerate(ev):
-        y = top - i * step
-        hl = "٢٠٢٧" in when
-        ax.add_patch(Circ(ax, (0.74, y), 0.018, fc=RED if hl else BLUE[8], ec="white", lw=1.5, zorder=3))
-        ax.text(0.95, y, when, ha="right", va="center", fontsize=11, fontweight="bold", color=RED if hl else BLUE[10],
-                fontfamily=TITLE)
-        ax.text(0.70, y, wrap(what, 48), ha="right", va="center", fontsize=10.4, color=INK, linespacing=1.35,
-                fontfamily=BODY)
-    footer(fig, "التواريخ الميلادية قبل ١٥٨٢ بالتقويم اليولياني.")
+    fig = timeline_page("الكسوف في مصر عبر العصور", "محطات مختارة من الأسطورة إلى الحساب الدقيق", ev,
+                        "التواريخ الميلادية قبل ١٥٨٢ بالتقويم اليولياني.")
     save(fig, CH, "timeline", "خط زمني لمحطات الكسوف في تاريخ مصر.")
 
 
 # ------------------------------------------------------------------ text cards
-def text_card(title, sub, paras, slug, caption, dark=False, icon=None, h=None):
-    W = 62
-    lines = [wrap(p, W).count("\n") + 1 for p in paras]
-    LH, GAP = 0.345, 0.24
-    body = sum(n * LH + GAP for n in lines)
-    h = max(h or 0, 1.55 + body + (1.3 if icon else 0.4))
-    fig = page(7.4, h, NAVY if dark else PAPER)
+def _measure(paras, width_in, size, ls=1.5):
+    """Height in inches of each paragraph wrapped to fit width_in (Arabic body font)."""
+    import math
+    tmp = plt.figure(figsize=(width_in + 1, 10))
+    r = tmp.canvas.get_renderer()
+    chars = max(20, int(width_in * 72 / (size * 0.50)))
+    out = []
+    for p in paras:
+        w = wrap(p, chars)
+        t = tmp.text(0, 0.5, w, fontsize=size, fontfamily=BODY, linespacing=ls)
+        bb = t.get_window_extent(r)
+        out.append((w, bb.height / tmp.dpi, bb.width / tmp.dpi))
+    plt.close(tmp)
+    return out, chars
+
+
+def text_card(title, sub, paras, slug, caption, dark=False, art=None, icon=None, h=None, size=10.8):
+    """Text page sized to its content; with `art`, a drawing fills a panel on the left of the text."""
+    W = 8.4
+    text_w = W * (0.54 if art else 0.88)
+    meas, _ = _measure(paras, text_w, size)
+    gap = 0.16
+    body = sum(m[1] for m in meas) + gap * (len(meas) - 1)
+    H = max(1.55 + body + 0.55, 5.4 if art else 0)
+    fig = page(W, H, NAVY if dark else PAPER)
     ax = canvas(fig)
     header(fig, title, sub, color="white" if dark else INK, sub_color="#c9d3e3" if dark else INK2)
-    y = 1 - 1.45 / h
-    for p, n in zip(paras, lines):
-        para(ax, 0.94, y, p, width=W, size=10.6, color="#e6ebf2" if dark else INK, linespacing=1.7)
-        y -= (n * LH + GAP) / h
+    top = H - 1.4
+    y = top - max(0.0, ((H - 1.95) - body) / 2) if art else top   # centre the text beside the drawing
+    for w, hh, _ in meas:
+        ax.text(0.955, y / H, w, ha="right", va="top", fontsize=size, color="#e6ebf2" if dark else INK,
+                fontfamily=BODY, linespacing=1.5, multialignment="right")
+        y -= hh + gap
+    if art:
+        aa = canvas(fig, (0.035, 0.45 / H, 0.36, (H - 1.95) / H))
+        art(aa)
     if icon:
         icon(ax)
     save(fig, CH, slug, caption)
 
 
-def icon_ra(ax):
-    sun_disk(ax, 0.16, 0.18, 0.06)
-    t = np.linspace(0, 3 * np.pi, 200)
-    ax.plot(0.06 + 0.22 * t / (3 * np.pi), 0.10 + 0.03 * np.sin(t * 2), color="#7d5ba6", lw=5, solid_capstyle="round")
+def _stars(ax, n=40, seed=2, color="white"):
+    rng = np.random.default_rng(seed)
+    ax.scatter(rng.uniform(0.02, 0.98, n), rng.uniform(0.02, 0.98, n), s=rng.uniform(0.5, 4, n), color=color, alpha=0.6,
+               lw=0, zorder=1)
+
+
+def art_ra(ax):
+    """Ra's solar barque, and Apophis the serpent below it."""
+    _stars(ax, 50, seed=7)
+    sun_disk(ax, 0.5, 0.66, 0.13)
+    # the barque: a crescent-shaped hull with raised ends
+    t = np.linspace(0, 1, 60)
+    xs = 0.12 + 0.76 * t
+    ys = 0.42 + 0.10 * (2 * t - 1) ** 4
+    ax.fill_between(xs, 0.40 - 0.05 * np.sin(np.pi * t), ys, color="#c98a3c", zorder=4)
+    ax.plot(xs, ys, color="#8a5a22", lw=2, zorder=5)
+    ax.plot([0.5, 0.5], [0.42, 0.53], color="#8a5a22", lw=2, zorder=3)
+    ax.text(0.5, 0.31, "مركب «رع»", ha="center", color="#ffd27a", fontsize=10.5, fontweight="bold")
+    # Apophis
+    x = np.linspace(0.08, 0.86, 300)
+    y = 0.15 + 0.045 * np.sin(x * 22)
+    ax.plot(x, y, color="#7d5ba6", lw=9, solid_capstyle="round", zorder=4)
+    ax.plot(x, y, color="#a98ad1", lw=2.5, zorder=5)
+    ax.add_patch(Circ(ax, (0.88, y[-1] + 0.01), 0.035, fc="#7d5ba6", ec="none", zorder=6))
+    ax.add_patch(Circ(ax, (0.895, y[-1] + 0.02), 0.007, fc="#ffd27a", ec="none", zorder=7))
+    ax.text(0.5, 0.04, "الأفعى «أبوفيس»", ha="center", color="#c8b6e6", fontsize=10.5, fontweight="bold")
+
+
+def art_calendar(ax):
+    """The 365-day civil calendar and the dawn rising of Sirius."""
+    from matplotlib.patches import Wedge as _W
+    cx, cy, R = 0.5, 0.66, 0.30
+    ry = R * asp(ax)
+    for k in range(12):
+        a0 = 90 - k * (355 / 12)
+        ax.add_patch(_W((cx, cy), R, a0 - 355 / 12 + 1, a0, width=R * 0.32, fc=BLUE[3 + k % 2 * 2], ec="white", lw=1,
+                        transform=ax.transData))
+    ax.add_patch(_W((cx, cy), R, 90 - 360 + 0.5, 90 - 355, width=R * 0.32, fc=SUN_DEEP, ec="white", lw=1))
+    ax.set_aspect("auto")
+    ax.text(cx, cy + 0.02, "٣٦٥", ha="center", va="center", fontsize=18, fontweight="bold", color=NAVY)
+    ax.text(cx, cy - 0.06, "يومًا", ha="center", va="center", fontsize=10, color=INK2)
+    ax.text(cx, cy - R * 1.25, "١٢ شهرًا × ٣٠ يومًا + ٥ أيام (بالبرتقالي)", ha="center", fontsize=9, color=INK2)
+    # Sirius at dawn over the Nile horizon
+    ax.add_patch(plt.Rectangle((0.02, 0.05), 0.96, 0.16, fc="#eef3f9", ec="none"))
+    ax.plot([0.02, 0.98], [0.13, 0.13], color=INK2, lw=1)
+    xs = np.linspace(0.02, 0.98, 100)
+    ax.plot(xs, 0.08 + 0.01 * np.sin(xs * 40), color=BLUE[7], lw=1.5)
+    ax.scatter([0.12], [0.18], marker="*", s=160, color=SUN_DEEP, zorder=5)
+    ax.text(0.20, 0.19, "الشعرى اليمانية قبيل الفجر\n= بدء فيضان النيل", ha="left", va="center", fontsize=8.6, color=INK)
+
+
+def art_ibn_yunus(ax, obs977, obs978):
+    """An astrolabe, and the Sun from Cairo at the two eclipses Ibn Yunus recorded (computed coverage)."""
+    def f_for(obs):
+        # moon offset (in solar radii) giving this obscured fraction for equal discs
+        d = np.linspace(0, 2, 2001)
+        area = (2 * np.arccos(d / 2) - d / 2 * np.sqrt(4 - d ** 2)) / np.pi
+        return float(d[np.argmin(abs(area - obs))]) / 2.05
+    # astrolabe
+    cx, cy, R = 0.5, 0.74, 0.17
+    ry = R * asp(ax)
+    ax.add_patch(Circ(ax, (cx, cy), R, fc="#e8d6a8", ec="#8a6a2a", lw=2))
+    ax.add_patch(Circ(ax, (cx, cy), R * 0.82, fc="#f3e6c4", ec="#8a6a2a", lw=1))
+    for a in np.radians(np.arange(0, 360, 30)):
+        ax.plot([cx, cx + R * 0.82 * np.cos(a)], [cy, cy + ry * 0.82 * np.sin(a)], color="#a88a4a", lw=0.7)
+    ax.add_patch(Circ(ax, (cx + R * 0.15, cy + ry * 0.1), R * 0.45, fc="none", ec="#8a6a2a", lw=1.2))
+    ax.plot([cx - R, cx + R], [cy, cy], color="#5a4415", lw=2)
+    ax.add_patch(Circ(ax, (cx, cy + ry * 1.12), R * 0.12, fc="none", ec="#8a6a2a", lw=2))
+    ax.text(cx, cy - ry * 1.25, "أسطرلاب", ha="center", fontsize=9, color=INK2)
+    for x, obs, lab in ((0.73, obs977, "١٣ ديسمبر ٩٧٧م"), (0.27, obs978, "٨ يونيو ٩٧٨م")):
+        eclipse_phase(ax, x, 0.25, 0.14, f_for(obs), sky=PAPER, total_corona=False)
+        ax.text(x, 0.06, f"{lab}\nاحتجاب ≈ {I.pct(obs * 100, 0)}", ha="center", va="center", fontsize=9, color=INK)
+
+
+def art_comet(ax):
+    """Totality of 1882 with the sungrazing comet beside the Sun."""
+    _stars(ax, 30, seed=11)
+    corona(ax, 0.42, 0.55, 0.13, seed=8, extent=0.9)
+    moon_disk(ax, 0.42, 0.55, 0.13, color="#05080f")
+    t = np.linspace(0, 1, 60)
+    for k, (w, a) in enumerate([(9, 0.10), (5, 0.25), (2, 0.6)]):
+        ax.plot(0.66 + 0.30 * t, 0.62 + 0.25 * t ** 1.3, color="white", lw=w, alpha=a * (1 - 0.5 * t[0]), solid_capstyle="round")
+    ax.add_patch(Circ(ax, (0.66, 0.62), 0.012, fc="white", ec="none", zorder=6))
+    ax.text(0.80, 0.93, "مذنّب «توفيق»", ha="center", color="#ffd27a", fontsize=10.5, fontweight="bold")
+    ax.text(0.42, 0.18, "الشمس المكسوفة كليًا\n١٧ مايو ١٨٨٢ — سوهاج", ha="center", color="#c9d3e3", fontsize=9.5)
+
+
+def art_2006(ax, d06, d27):
+    """Totality at Salloum 2006 against Luxor 2027 (computed)."""
+    for k, (lab, d, c) in enumerate((("السلوم ٢٠٠٦", d06, BLUE[6]), ("الأقصر ٢٠٢٧", d27, RED))):
+        y = 0.62 - k * 0.30
+        ax.add_patch(plt.Rectangle((0.08, y), 0.84 * d / 400, 0.13, fc=c, ec="none"))
+        ax.text(0.92, y + 0.20, lab, ha="right", fontsize=10.5, fontweight="bold", color=INK)
+        ax.text(0.08 + 0.84 * d / 400 + 0.02, y + 0.065, I.fmt_dur(d), ha="left", va="center", fontsize=10, color=INK)
+    ax.text(0.5, 0.12, "مدة الكلية (محسوبة)", ha="center", fontsize=9, color=INK2)
 
 
 def fig_ibn_haytham_camera():
@@ -459,14 +560,14 @@ def main():
                "تصف النصوص الجنائزية انتصار رع كل صباح. ويرى بعض الباحثين في هذا الصراع صدى لظواهر سماوية تحجب الشمس، غير أن "
                "النصوص المصرية القديمة المعروفة لا تتضمن وصفًا صريحًا ومؤرخًا بدقة لكسوف شمسي بعينه.",
                "وفي هذا درس منهجي: الأسطورة تخبرنا بما شعر به الناس، أما الحساب الفلكي فيخبرنا بما حدث فعلًا وأين ومتى."],
-              "myth_ra_apophis", "أسطورة رع وأبوفيس وعلاقتها المحتملة بالظواهر التي تحجب الشمس.", dark=True, icon=icon_ra)
+              "myth_ra_apophis", "أسطورة رع وأبوفيس وعلاقتها المحتملة بالظواهر التي تحجب الشمس.", dark=True, art=art_ra)
     text_card("المصريون القدماء والسماء", "إرث فلكي سبق الكسوف إلى الحساب",
               ["وضع المصريون القدماء تقويمًا مدنيًا من ٣٦٥ يومًا: اثنا عشر شهرًا في كل منها ثلاثون يومًا، تُضاف إليها خمسة أيام.",
                "وقسّموا الليل بستة وثلاثين نجمًا أو مجموعة نجمية تُعرف بـ«العشريات» تشرق تباعًا، فكانت ساعة نجمية لقياس الوقت.",
                "وارتبط الشروق الاحتراقي لنجم الشعرى اليمانية (سبدت) قبيل الفجر ببدء فيضان النيل، فكان علامة على العام الجديد.",
                "ويضم معبد دندرة سقفًا فلكيًا شهيرًا (الزودياك الدائري، والأصل محفوظ في متحف اللوفر) — والمعبد نفسه يقع داخل مسار "
                "كلية ٢٠٢٧، حيث تدوم نحو ست دقائق وثلاث عشرة ثانية."],
-              "ancient_egyptian_astronomy", "ملامح من علم الفلك في مصر القديمة.", h=6.6)
+              "ancient_egyptian_astronomy", "ملامح من علم الفلك في مصر القديمة.", art=art_calendar)
     import ch2_novel
     novel = ch2_novel.compute()
     ch2_novel.ancient_figures(novel)
@@ -480,7 +581,8 @@ def main():
                f"والثاني في {date_ar(978, 6, 8)} (يوافق تقريبًا {hijri_ar(ec978.jd_ut)}).",
                f"يقدّر حسابنا الحديث احتجاب الشمس في القاهرة بنحو {I.pct(s977['obsc'] * 100, 0)} في الأول و{I.pct(s978['obsc'] * 100, 0)} في الثاني.",
                "وقد اعتمد فلكيو العصر الحديث على أرصاده — ضمن سجلات تاريخية أخرى — في قياس تباطؤ دوران الأرض عبر القرون (ΔT)."],
-              "ibn_yunus", "ابن يونس وأرصاده لكسوفي ٩٧٧ و٩٧٨م في القاهرة.", h=6.4)
+              "ibn_yunus", "ابن يونس وأرصاده لكسوفي ٩٧٧ و٩٧٨م في القاهرة.",
+              art=lambda a: art_ibn_yunus(a, s977["obsc"], s978["obsc"]))
     eclipse_map(eb, "كسوف ١٣ ديسمبر ٩٧٧م كما رُصد من القاهرة", "رصده ابن يونس؛ المسار الكلي مرّ جنوب مصر",
                 "eclipse_977", "خريطة كسوف ٩٧٧م الذي رصده ابن يونس من القاهرة (محسوبة تقريبيًا).",
                 bounds=(10, 60, 0, 38), world=True)
@@ -496,7 +598,7 @@ def main():
                "وفي أثناء الكلية ظهر مذنّب لامع قريب جدًا من الشمس لم يكن معروفًا من قبل، وسُجّل في الصور، ثم سُمّي «مذنّب توفيق» "
                "نسبةً إلى الخديوي توفيق. ولم يُرَ المذنب مرة أخرى بعد ذلك.",
                "يظل هذا الحدث مثالًا على قيمة الكسوف الكلي: دقائق قليلة تكشف ما يخفيه ضوء الشمس الباهر."],
-              "eclipse_1882_comet_tewfik", "كسوف ١٨٨٢ في سوهاج واكتشاف مذنب توفيق.", dark=True, h=6.2)
+              "eclipse_1882_comet_tewfik", "كسوف ١٨٨٢ في سوهاج واكتشاف مذنب توفيق.", dark=True, art=art_comet)
     eclipse_map(e1905, "كسوف ٣٠ أغسطس ١٩٠٥", "مر المسار الكلي فوق أسوان وجنوب صعيد مصر بعد الظهر",
                 "eclipse_1905", "خريطة كسوف ١٩٠٥ الكلي فوق جنوب مصر (محسوبة).")
     eclipse_map(e2006, "كسوف السلوم الكلي — ٢٩ مارس ٢٠٠٦", "أقرب كسوف كلي إلى ذاكرة المصريين قبل ٢٠٢٧",
@@ -509,7 +611,8 @@ def main():
                "أقيم في السلوم مخيم كبير استقبل آلاف الزوار والعلماء وهواة الفلك من أنحاء العالم، وكان تجربة مصرية ناجحة في تنظيم "
                "سياحة الكسوف.",
                "وتأتي سنة ٢٠٢٧ بفرصة أكبر: مدة أطول تقارب ثلاثة أضعاف، ومسار يمر بمدن كبرى ومواقع أثرية عالمية."],
-              "eclipse_2006_story", "كسوف السلوم ٢٠٠٦ مقارنة بكسوف ٢٠٢٧.", h=5.6)
+              "eclipse_2006_story", "كسوف السلوم ٢٠٠٦ مقارنة بكسوف ٢٠٢٧.",
+              art=lambda a: art_2006(a, s06["السلوم"]["dur"], 380.0))
     cat = catalogue()
     rows = fig_egypt_paths(cat)
     fig_egypt_table(rows)

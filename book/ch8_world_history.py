@@ -2,7 +2,7 @@
 import numpy as np
 
 import mapkit as MK
-from common import (style_axes, A, BLUE, BODY, CARD, Circ, INK, INK2, LINE, MUTED, NAVY, PAPER, RED, SUN, SUN_DEEP, TITLE,
+from common import (timeline_page, style_axes, A, BLUE, BODY, CARD, Circ, INK, INK2, LINE, MUTED, NAVY, PAPER, RED, SUN, SUN_DEEP, TITLE,
                     canvas, card, corona, footer, halo, header, moon_disk, number_badge, page, para, plt, save,
                     sun_disk, wrap, write_catalogue)
 from eclipse2027 import circumstances as C, engine as E, i18n as I
@@ -33,20 +33,8 @@ def fig_timeline():
           ("١٩٧٣", "طائرة كونكورد تطارد الظل فوق أفريقيا فتمتد الكلية لركابها ٧٤ دقيقة."),
           ("١٩٩٥–٢٠٢٤", "مراصد فضائية تصنع «كسوفًا صناعيًا» دائمًا: SOHO ثم مهمة Proba-3 الأوروبية."),
           ("٢٠٢٧", "كسوف مصر الكبير: مدة طويلة وشمس فوق الرأس وأدوات قياس في يد الجميع.")]
-    fig = page(7.6, 11.0)
-    ax = canvas(fig)
-    header(fig, "توثيق الكسوف عبر التاريخ", "من عظام العرافة إلى الأقمار الصناعية")
-    top, bot = 0.86, 0.05
-    step = (top - bot) / (len(ev) - 1)
-    ax.plot([0.72, 0.72], [bot, top], color=LINE, lw=3)
-    for i, (when, what) in enumerate(ev):
-        y = top - i * step
-        hl = "٢٠٢٧" in when
-        ax.add_patch(Circ(ax, (0.72, y), 0.014, fc=RED if hl else BLUE[8], ec="white", lw=1.5, zorder=3))
-        ax.text(0.95, y, when, ha="right", va="center", fontsize=10.8, fontweight="bold", color=RED if hl else BLUE[10],
-                fontfamily=TITLE)
-        ax.text(0.69, y, wrap(what, 46), ha="right", va="center", fontsize=10.2, linespacing=1.4, fontfamily=BODY)
-    footer(fig, "تواريخ ما قبل الميلاد بالتقويم اليولياني الممتد؛ بعضها موضع نقاش علمي كما هو مبيّن.")
+    fig = timeline_page("توثيق الكسوف عبر التاريخ", "من عظام العرافة إلى الأقمار الصناعية", ev,
+                        "تواريخ ما قبل الميلاد بالتقويم اليولياني الممتد؛ بعضها موضع نقاش علمي كما هو مبيّن.")
     save(fig, CH, "documentation_timeline", "خط زمني لأبرز محطات توثيق الكسوف الشمسي في تاريخ البشرية.")
 
 

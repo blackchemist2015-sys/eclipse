@@ -1057,21 +1057,38 @@ def fig_facts_cards():
 
 
 def fig_future():
-    fig = page(8.6, 4.6, NAVY)
+    fig = page(8.6, 6.6, NAVY)
     ax = canvas(fig)
-    header(fig, "هل ستبقى الكسوفات الكلية إلى الأبد؟", color="white")
-    para(ax, 0.95, 0.82, "يبتعد القمر عن الأرض نحو ٣٫٨ سم كل عام، وهو ما تقيسه بدقة أشعة الليزر المرتدة من عاكسات "
-         "تركها رواد أبولو على سطحه. ومع ابتعاده يصغر قرصه الظاهري تدريجيًا، فتقلّ الكسوفات الكلية وتكثر الحلقية، "
-         "حتى يأتي يوم — بعد مئات الملايين من السنين وفق التقديرات — لا يقدر فيه القمر على حجب الشمس كلها.",
-         width=72, size=11, color="#e6ebf2")
-    for k, (lab, rr) in enumerate([("اليوم", 1.0), ("بعد ~٣٠٠ مليون سنة", 0.985), ("بعد ~٦٠٠ مليون سنة", 0.97)]):
-        cx = 0.80 - k * 0.30
-        sun = sun_disk(ax, cx, 0.22, 0.045, glow=False)
-        if k == 0:
-            corona(ax, cx, 0.22, 0.045, extent=0.4, strength=0.8)
-        moon_disk(ax, cx, 0.22, 0.045 * (1.03 if k == 0 else rr - 0.03), color=NAVY, clip=sun)
-        ax.text(cx, 0.07, lab, ha="center", color="white", fontsize=9.5)
-    footer(fig, "الأرقام الزمنية تقديرات تقريبية تتوقف على تطور مدار القمر وحجم الشمس الظاهري.", color="#8a96a8")
+    header(fig, "هل ستبقى الكسوفات الكلية إلى الأبد؟", "القمر يبتعد عنا ببطء، فيصغر في سمائنا شيئًا فشيئًا",
+           color="white", sub_color="#c9d3e3")
+    para(ax, 0.95, 0.835, "يبتعد القمر عن الأرض نحو ٣٫٨ سنتيمتر كل عام. ونعرف ذلك بدقة لأن العلماء يطلقون أشعة ليزر نحو مرايا "
+         "صغيرة تركها رواد أبولو على سطح القمر، ثم يقيسون زمن عودتها. ومع ابتعاد القمر يصغر قرصه في السماء، فتقل الكسوفات "
+         "الكلية وتكثر الحلقية، حتى يأتي يوم — بعد مئات الملايين من السنين — لا يستطيع فيه القمر أن يغطي الشمس كلها.",
+         width=96, size=11, color="#e6ebf2", linespacing=1.5)
+    # laser ranging sketch
+    ey, mx = 0.52, 0.78
+    ax.add_patch(Circ(ax, (0.16, ey), 0.055, fc="#2a78d6", ec="white", lw=1, zorder=3))
+    ax.text(0.16, ey - 0.12, "الأرض", ha="center", color="white", fontsize=10)
+    ax.add_patch(Circ(ax, (mx, ey), 0.03, fc="#c9ccd3", ec="white", lw=1, zorder=3))
+    ax.text(mx, ey - 0.09, "القمر اليوم", ha="center", color="white", fontsize=10)
+    ax.add_patch(Circ(ax, (mx + 0.10, ey), 0.03, fc="none", ec="#9aa6b8", lw=1, ls="--", zorder=3))
+    ax.text(mx + 0.10, ey - 0.09, "لاحقًا", ha="center", color="#9aa6b8", fontsize=10)
+    ax.plot([0.22, mx - 0.03], [ey + 0.012, ey + 0.012], color="#ff5a5a", lw=1.4)
+    ax.plot([0.22, mx - 0.03], [ey - 0.012, ey - 0.012], color="#ff5a5a", lw=1.4, ls=":")
+    ax.text((0.22 + mx) / 2, ey + 0.04, "ليزر يذهب إلى المرايا ويعود", ha="center", color="#ffb0b0", fontsize=9.5)
+    arrow(ax, mx + 0.035, ey + 0.065, mx + 0.095, ey + 0.065, color="#ffcf70", lw=1.6)
+    ax.text(mx + 0.065, ey + 0.09, "٣٫٨ سم كل عام", ha="center", color="#ffcf70", fontsize=9.5, fontweight="bold")
+    # the Moon against the Sun, now and later (Moon/Sun size ratio at a typical distance)
+    rows = [("اليوم", "الكلية ممكنة", 1.03), ("بعد نحو ٣٠٠ مليون سنة", "الكلية نادرة", 0.995), ("بعد نحو ٦٠٠ مليون سنة", "حلقي فقط", 0.96)]
+    for k, (when, what, ratio) in enumerate(rows):
+        cx, r = 0.80 - k * 0.30, 0.075
+        sun = sun_disk(ax, cx, 0.20, r, glow=False)
+        if ratio >= 1:
+            corona(ax, cx, 0.20, r, extent=0.5, strength=0.8)
+        moon_disk(ax, cx, 0.20, r * ratio, color=NAVY, clip=sun)
+        ax.text(cx, 0.065, when, ha="center", color="white", fontsize=10, fontweight="bold")
+        ax.text(cx, 0.025, what, ha="center", color="#ffcf70", fontsize=9.5)
+    footer(fig, "الأزمنة تقديرات تقريبية؛ تتوقف على تطور مدار القمر وعلى قطر الشمس الذي يكبر هو الآخر ببطء.", color="#8a96a8")
     save(fig, CH, "future_of_eclipses", "ابتعاد القمر التدريجي ومستقبل الكسوفات الكلية.")
 
 

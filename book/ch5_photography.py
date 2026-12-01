@@ -162,27 +162,43 @@ def fig_sun_path_plan(name, la, lo, slug):
         z = 90 - alt
         return -z * np.sin(np.radians(az)), z * np.cos(np.radians(az))
 
-    fig = page(7.6, 7.8)
-    header(fig, f"خطة صورة متتابعة من {name}", "مواقع الشمس ومراحل الكسوف كل ١٤ دقيقة تقريبًا كما تُرى عند النظر إلى الأعلى (محسوبة)")
-    ax = fig.add_axes([0.06, 0.08, 0.88, 0.76])
-    ax.set_aspect("equal")
-    ax.axis("off")
-    for zz in (10, 20, 30):
-        ax.add_patch(plt.Circle((0, 0), zz, fc="none", ec=LINE, lw=0.8))
-        # on the northern side (the Sun's path lies to the south), clear of the time labels and «جنوب»
-        ax.text(0.34 * zz, 0.94 * zz + 0.5, A(90 - zz) + "°", ha="center", va="bottom", fontsize=8, color=MUTED)
-    ax.plot(0, 0, "+", color=MUTED, ms=10)
-    ax.text(0.8, 0.8, "سمت الرأس", fontsize=8.5, color=MUTED)
-    for lab, (x, y) in [("شمال", (0, 33)), ("جنوب", (0, -34.5)), ("شرق", (-34, 0)), ("غرب", (34, 0))]:
-        ax.text(x, y, lab, ha="center", va="center", fontsize=11, fontweight="bold", color=INK2)
-    R = 1.2   # drawn solar radius (deg) — enlarged for legibility
-    for i_t, th in enumerate(times):
+    # positions first, so the view can be zoomed onto the Sun's path
+    pos = []
+    for th in times:
         t = ts.ut1(2027, 8, 2, 0, 0, th * 3600)
         o = obs.at(t)
         sa, sz, _ = o.observe(eph["sun"]).apparent().altaz()
         ma, mz, _ = o.observe(eph["moon"]).apparent().altaz()
-        x, y = proj(sa.degrees, sz.degrees)
-        mx, my = proj(ma.degrees, mz.degrees)
+        pos.append((th, proj(sa.degrees, sz.degrees), proj(ma.degrees, mz.degrees)))
+    xs = [p_[1][0] for p_ in pos]
+    ys = [p_[1][1] for p_ in pos]
+    x0, x1 = min(xs) - 4, max(xs) + 4
+    yc = (min(ys) + max(ys)) / 2
+    half_h = max((x1 - x0) * 0.36, (max(ys) - min(ys)) / 2 + 4)
+    y0, y1 = yc - half_h, yc + half_h
+    fig = page(8.6, 1.6 + 7.6 * (y1 - y0) / (x1 - x0) + 0.4)
+    header(fig, f"خطة صورة متتابعة من {name}", "مواقع الشمس ومراحل الكسوف كل ١٤ دقيقة تقريبًا كما تُرى عند النظر إلى الأعلى (محسوبة)")
+    H = fig.get_size_inches()[1]
+    ax = fig.add_axes([0.05, 0.55 / H, 0.90, (H - 1.65) / H])
+    ax.set_aspect("equal")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for s_ in ax.spines.values():
+        s_.set_color(LINE)
+    for zz in (5, 10, 15, 20, 25, 30, 35):
+        ax.add_patch(plt.Circle((0, 0), zz, fc="none", ec=LINE, lw=0.8))
+        xl, yl = 0.0, -zz                                  # label each altitude ring where it crosses the south line
+        if x0 < xl < x1 and y0 < yl < y1:
+            ax.text(xl + 0.3, yl + 0.2, A(90 - zz) + "°", ha="left", va="bottom", fontsize=8, color=MUTED)
+    ax.plot([0, 0], [y0, y1], color=LINE, lw=0.6, ls="--")
+    if x0 < 0 < x1 and y0 < 0 < y1:
+        ax.plot(0, 0, "+", color=MUTED, ms=10)
+        ax.text(0.5, 0.5, "سمت الرأس", fontsize=8.5, color=MUTED)
+    for lab, (xa, ya), ha, va in [("شرق ←", (0.01, 0.5), "left", "center"), ("→ غرب", (0.99, 0.5), "right", "center"),
+                                  ("↓ جنوب", (0.5, 0.02), "center", "bottom"), ("↑ شمال", (0.5, 0.98), "center", "top")]:
+        ax.text(xa, ya, lab, transform=ax.transAxes, ha=ha, va=va, fontsize=10, fontweight="bold", color=INK2)
+    R = 1.2   # drawn solar radius (deg) — enlarged for legibility
+    for i_t, (th, (x, y), (mx, my)) in enumerate(pos):
         k = R / 0.262
         sun = plt.Circle((x, y), R, fc=SUN, ec="none", zorder=3)
         ax.add_patch(sun)
@@ -191,9 +207,9 @@ def fig_sun_path_plan(name, la, lo, slug):
         m.set_clip_path(sun)
         below = i_t % 2 == 0
         ax.text(x, y - R - 0.5 if below else y + R + 0.5, I.fmt_time(th + UTC, seconds=False), ha="center",
-                va="top" if below else "bottom", fontsize=8.5)
-    ax.set_xlim(-36, 36)
-    ax.set_ylim(-36, 36)
+                va="top" if below else "bottom", fontsize=9)
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(y0, y1)
     footer(fig, "الدوائر: الارتفاع فوق الأفق. القرص مكبَّر نحو ٥ مرات للتوضيح ومواقعه بالمقياس الحقيقي. اختر عدسة تغطي هذا المجال.")
     save(fig, CH, slug, f"مسار الشمس ومراحل الكسوف في سماء {name} لتخطيط صورة متتابعة (محسوب).", "chart")
 
@@ -269,6 +285,62 @@ def fig_filter_timeline(name, la, lo, slug):
 
 
 CORONA_C = "#cfe0ff"
+
+
+def fig_hdr_example():
+    """What HDR does, shown on NASA's corona photograph: three simulated exposures and their merge."""
+    import json
+    import os
+    from PIL import Image, ImageFilter
+    from common import ROOT
+    d = os.path.join(ROOT, "data", "nasa_images")
+    cr = json.load(open(os.path.join(d, "credits.json"), encoding="utf-8"))["corona"]
+    img = plt.imread(os.path.join(d, "corona.jpg")).astype(float) / 255.0
+    g = img.mean(axis=2)
+    h, w = g.shape
+    k = w / 900.0
+    cx, cy, R = 446 * k, 362 * k, 160 * k
+    half = int(2.25 * R)
+    g = g[int(cy) - half:int(cy) + half, int(cx) - half:int(cx) + half]
+    lin = g ** 2.2                                         # back to (roughly) linear light
+    yy, xx = np.mgrid[0:g.shape[0], 0:g.shape[1]]
+    rr = np.hypot(xx - half, yy - half) / R
+    # radial profile (azimuthal median), smoothed: dividing by it flattens the steep fall-off of the corona
+    bins = np.clip((rr * 60).astype(int), 0, 200)
+    cnt = np.bincount(bins.ravel(), minlength=201)
+    prof = np.bincount(bins.ravel(), weights=lin.ravel(), minlength=201) / np.maximum(cnt, 1)
+    prof = np.convolve(prof, np.ones(5) / 5, mode="same") + 1e-4
+    flat = lin / prof[bins]
+
+    def blur(a, rad):
+        im = Image.fromarray(np.clip(a * 60, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(rad))
+        return np.asarray(im).astype(float) / 60
+    hdr = np.clip(0.5 + 0.35 * np.log(np.maximum(flat, 1e-3)) + 0.6 * (flat - blur(flat, 6)), 0, 1)
+    hdr[rr < 1.0] = 0.02
+    panels = [("تعريض قصير (نحو ١/١٠٠٠ ث)", "تظهر الهالة الداخلية والألسنة فقط", np.clip(lin * 0.18, 0, 1) ** (1 / 2.2)),
+              ("تعريض متوسط (نحو ١/٦٠ ث)", "ما تلتقطه لقطة واحدة عادية", np.clip(lin * 1.0, 0, 1) ** (1 / 2.2)),
+              ("تعريض طويل (نحو ١/٤ ث)", "الشرائط البعيدة، لكن الداخل محترق", np.clip(lin * 6.0, 0, 1) ** (1 / 2.2)),
+              ("الدمج (HDR)", "تفاصيل الهالة كلها في صورة واحدة", hdr)]
+    W, H = 8.6, 8.4
+    fig = page(W, H, "#05080f")
+    header(fig, "مثال: لماذا نصوّر الهالة بتعريضات متعددة (HDR)؟",
+           "سطوع الهالة يهبط آلاف المرات من حافة القمر إلى أطرافها، ولا تلتقطه لقطة واحدة", color="white", sub_color="#c9d3e3")
+    for i, (t1, t2, im) in enumerate(panels):
+        c, r = i % 2, i // 2
+        x = 0.52 - c * 0.48
+        y0, ph = 0.535 - r * 0.385, 0.32
+        ax = fig.add_axes([x, y0, 0.44, ph])
+        ax.imshow(im, cmap="gray", vmin=0, vmax=1)
+        ax.axis("off")
+        fig.text(x + 0.44, y0 + ph + 0.01, t1, ha="right", va="bottom", color="#ffcf70",
+                 fontsize=10.5, fontweight="bold")
+        fig.text(x + 0.44, y0 - 0.008, t2, ha="right", va="top", color="#c9d3e3", fontsize=9.5)
+    fig.text(0.965, 0.045, wrap("صوّر سلسلة لقطات متدرجة بفارق درجة أو درجتين بين كل لقطة وأخرى دون تحريك الكاميرا، ثم ادمجها في برنامج "
+                                "معالجة (HDR merge)، أو ادمج يدويًا بالطبقات.", 110), ha="right", va="bottom", color="white",
+             fontsize=9.8, linespacing=1.4)
+    footer(fig, f"محاكاة توضيحية مصنوعة من صورة واحدة لناسا ({cr['photographer'].strip('()')}، ٢٠١٧ — {cr['nasa_id']}): "
+                "التعريضات الثلاث مشتقة حسابيًا، والدمج بتسوية التدرج الشعاعي للسطوع.", color="#8a96a8")
+    save(fig, CH, "hdr_corona_example", "مثال توضيحي لتصوير الهالة بتعريضات متعددة ودمجها (HDR).", "photo")
 
 
 def main():
@@ -367,6 +439,22 @@ def main():
                "استعمل الشاشة (Live view) لضبط التركيز والتأطير بدل النظر في محدّد المنظر البصري، فالنظر في محدّد المنظر دون "
                "مرشح خطر على العين، وتعريض المستشعر للشمس دون مرشح قد يتلفه.",
                "الصورة: من أرشيف المؤلف.", "الشمس المكسوفة جزئيًا على شاشة الكاميرا مع مرشح شمسي أمام العدسة.", photo_h=4.6)
+    fig_hdr_example()
+    od = os.path.join(ROOT, "data", "open_images")
+    nd = os.path.join(ROOT, "data", "nasa_images")
+    photo_page(CH, "landscape_corona_example", "مثال: الهالة والأرض في صورة واحدة", "عدسة واسعة تجمع الكسوف والمكان",
+               [os.path.join(od, "eso_lasilla_totality.jpg")],
+               "الشمس المكسوفة فوق مرصد لا سيا في تشيلي، والأفق برتقالي من كل الجهات لأن ما وراء ظل القمر ما زال مضاءً. "
+               "لمثل هذه الصورة: عدسة واسعة (١٤–٢٤ مم) على حامل ثابت، وتعريض نحو ١/٢–٢ ثانية عند ISO ٤٠٠–٨٠٠ وفتحة f/4 تقريبًا، "
+               "مع لقطات متدرجة. والهالة صغيرة في الصورة الواسعة، فقيمتها في المشهد كله: السماء والأفق والناس والمكان. "
+               "في مصر تكون الشمس شبه عمودية، فاستعمل عدسة عين السمكة أو صوّر نحو الأفق لتلتقط الغروب المحيط.",
+               "الصورة: ESO/M. Zamani — ترخيص CC BY 4.0.", "الهالة مع الأفق والمرصد في صورة واسعة (ESO).")
+    photo_page(CH, "sequence_composite_example", "مثال: الكسوف كله في إطار واحد", "صورة مركّبة من لقطات متتابعة",
+               [os.path.join(nd, "partial_sequence.jpg")],
+               "تُثبَّت الكاميرا في مكان واحد وتُلتقط صورة كل بضع دقائق بمرشح شمسي، ثم صورة للهالة دون مرشح لحظة الكلية، "
+               "وتُركّب اللقطات في صورة واحدة. احسب الفاصل الزمني وموقع الشمس مسبقًا (انظر خطة الصورة المتتابعة في هذا الفصل) "
+               "حتى تقع المراحل كلها داخل الإطار.",
+               "الصورة: ناسا (Aubrey Gemignani، ٢٠١٧) — NHQ201708210106.", "صورة مركّبة لمراحل الكسوف (ناسا).")
     write_catalogue("ch5")
 
 

@@ -1530,6 +1530,36 @@
   "src_number": "5-31"
  },
  {
+  "chapter": 5,
+  "number": "7-21",
+  "number_ar": "٢١-٧",
+  "file": "figures/ch5/fig_5_32_hdr_corona_example.png",
+  "caption": "مثال توضيحي لتصوير الهالة بتعريضات متعددة ودمجها (HDR).",
+  "kind": "photo",
+  "book_chapter": 7,
+  "src_number": "5-32"
+ },
+ {
+  "chapter": 5,
+  "number": "7-22",
+  "number_ar": "٢٢-٧",
+  "file": "figures/ch5/fig_5_33_landscape_corona_example.png",
+  "caption": "الهالة مع الأفق والمرصد في صورة واسعة (ESO).",
+  "kind": "photo",
+  "book_chapter": 7,
+  "src_number": "5-33"
+ },
+ {
+  "chapter": 5,
+  "number": "7-23",
+  "number_ar": "٢٣-٧",
+  "file": "figures/ch5/fig_5_34_sequence_composite_example.png",
+  "caption": "صورة مركّبة لمراحل الكسوف (ناسا).",
+  "kind": "photo",
+  "book_chapter": 7,
+  "src_number": "5-34"
+ },
+ {
   "chapter": 10,
   "number": "8-1",
   "number_ar": "١-٨",

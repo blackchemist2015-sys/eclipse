@@ -42,7 +42,12 @@ function runs(t, o = {}) {
   return t.map(([txt, en]) => (en ? enRun(txt, o) : run(txt, o)));
 }
 
+const tocEntries = [];   // headings in document order, for the static table of contents
 function para(text, o = {}) {
+  if (o.heading === HeadingLevel.HEADING_1 || o.heading === HeadingLevel.HEADING_2) {
+    tocEntries.push({ level: o.heading === HeadingLevel.HEADING_1 ? 1 : 2,
+      text: typeof text === "string" ? text : plain(text) });
+  }
   return new Paragraph({
     bidirectional: true,
     alignment: o.align || AlignmentType.JUSTIFIED,
@@ -127,9 +132,9 @@ const front = [
   ...spec.notes.map((t) => para(t, { size: 22, after: 120 })),
   new Paragraph({ children: [new PageBreak()] }),
   para("المحتويات", { size: 36, bold: true, font: HEAD, color: NAVY, align: AlignmentType.CENTER, after: 300 }),
-  new TableOfContents("المحتويات", { hyperlink: true, headingStyleRange: "1-2" }),
-  new Paragraph({ children: [new PageBreak()] }),
 ];
+const TOC_SLOT = front.length;   // the contents table is inserted here once every heading is known
+front.push(new Paragraph({ children: [new PageBreak()] }));
 for (const [kind, text] of spec.front) {
   if (kind === "h1") front.push(para(text, { heading: HeadingLevel.HEADING_1, size: 40, bold: true, font: HEAD, color: NAVY, after: 300 }));
   else if (kind === "h2") front.push(para(text, { heading: HeadingLevel.HEADING_2, size: 30, bold: true, font: HEAD, color: NAVY, before: 240 }));
@@ -198,6 +203,28 @@ const appendixLandscape = [
   table(["المدينة", "المحافظة", "بداية الكسوف", "بداية الكلية", "الذروة", "نهاية الكلية", "نهاية الكسوف", "مدة الكلية", "الاحتجاب", "ارتفاع الشمس"],
     spec.egypt_table, [1800, 1600, 1400, 1400, 1400, 1400, 1400, 1400, 1200, 1200], 17),
 ];
+
+// ---------------------------------------------------------------- static table of contents
+// Page numbers come from a first build laid out by LibreOffice (book/word_build.py); without them the column is blank.
+{
+  const pages = spec.toc_pages || [];
+  const noBorder = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
+  const nb = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+  const rows = tocEntries.filter((e) => e.text !== "المحتويات").map((e, i) => {
+    const pg = pages[i] ? toAr(pages[i]) : "";
+    const big = e.level === 1;
+    return new TableRow({ children: [
+      new TableCell({ width: { size: TEXT_W - 900, type: WidthType.DXA }, borders: nb,
+        margins: { top: big ? 60 : 10, bottom: 10, left: 60, right: big ? 0 : 400 },
+        children: [para(e.text, { size: big ? 24 : 20, bold: big, color: big ? NAVY : undefined, after: 0, line: 260,
+          align: AlignmentType.START, font: big ? HEAD : BODY })] }),
+      new TableCell({ width: { size: 900, type: WidthType.DXA }, borders: nb, margins: { top: big ? 60 : 10, bottom: 10, left: 60, right: 60 },
+        children: [para(pg, { size: big ? 24 : 20, bold: big, color: big ? NAVY : MUTED, after: 0, line: 260, align: AlignmentType.END })] }),
+    ] });
+  });
+  front.splice(TOC_SLOT, 0, new Table({ visuallyRightToLeft: true, width: { size: TEXT_W, type: WidthType.DXA },
+    columnWidths: [TEXT_W - 900, 900], rows }));
+}
 
 const doc = new Document({
   creator: "Eclipse 2027 book project", title: spec.title, description: spec.subtitle,

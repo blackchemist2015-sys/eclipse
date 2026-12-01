@@ -89,11 +89,11 @@ def fig_settings_glossary(part):
     for i, (ar, eng, mean, ecl) in enumerate(rows):
         yc = top - 0.22 / H - rh * (i + 0.5)
         ax.add_patch(plt.Rectangle((0.03, yc - rh / 2), 0.94, rh, fc="#f1efea" if i % 2 == 0 else "white", ec=LINE))
-        ax.text(0.955, yc + 0.13 / H, ar, ha="right", va="center", fontsize=10.5, fontweight="bold", color=NAVY)
-        ax.text(0.955, yc - 0.17 / H, en(eng), ha="right", va="center", fontsize=9, color=BLUE[10],
+        ax.text(0.955, yc + 0.14 / H, ar, ha="right", va="center", fontsize=11.5, fontweight="bold", color=NAVY)
+        ax.text(0.955, yc - 0.19 / H, en(eng), ha="right", va="center", fontsize=9.6, color=BLUE[10],
                 fontfamily=["DejaVu Sans"])
-        ax.text(0.71, yc, wrap(mean, 42), ha="right", va="center", fontsize=9.2, linespacing=1.3)
-        ax.text(0.23, yc, wrap(ecl, 26), ha="right", va="center", fontsize=9.2, color=GREEN, linespacing=1.3)
+        ax.text(0.71, yc, wrap(mean, 46), ha="right", va="center", fontsize=10.2, linespacing=1.35)
+        ax.text(0.235, yc, wrap(ecl, 24), ha="right", va="center", fontsize=10.2, color=GREEN, linespacing=1.35)
     footer(fig, "المصطلحات الإنجليزية كما تظهر في قوائم معظم الكاميرات؛ قد تختلف التسمية قليلًا بين الشركات (مثل IS لدى كانون وVR لدى نيكون).")
     save(fig, CH, f"settings_glossary_{part}", f"قاموس إعدادات الكاميرا بالعربية والإنجليزية مع القيم المقترحة للكسوف ({A(part)} من ٢).")
 

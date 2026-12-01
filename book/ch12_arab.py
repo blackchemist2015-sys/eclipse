@@ -432,7 +432,7 @@ def fig_weather():
 
 
 def fig_pros_cons():
-    fig = page(8.6, 6.4)
+    fig = page(8.6, 5.6)
     ax = canvas(fig)
     header(fig, "رصد الكسوف في مصر: المزايا والتحديات", "خلاصة عملية لمن يخطط لرحلته")
     pros = ["سماء صافية شبه مضمونة على معظم المسار في أغسطس", "كلية طويلة تتجاوز ست دقائق في الصعيد والواحات",
@@ -445,7 +445,8 @@ def fig_pros_cons():
         ax.add_patch(plt.Rectangle((x0, 0.76), 0.46, 0.06, fc=col, ec="none"))
         ax.text(x0 + 0.44, 0.79, ttl, ha="right", va="center", color="white", fontsize=13, fontweight="bold", fontfamily=TITLE)
         for i, t in enumerate(items):
-            ax.text(x0 + 0.44, 0.69 - i * 0.12, "● " + t, ha="right", va="center", fontsize=9.8, color=INK, wrap=True)
+            ax.text(x0 + 0.44, 0.70 - i * 0.125, wrap("● " + t, 34), ha="right", va="center", fontsize=11, color=INK,
+                    linespacing=1.35)
     footer(fig, "مقتبس بتصرف من دليل جيمي وجيل كارتر لكسوف ٢٠٢٧ (٢٠٢٦).")
     save(fig, CH, "egypt_pros_cons", "مزايا رصد الكسوف في مصر وتحدياته.")
 
