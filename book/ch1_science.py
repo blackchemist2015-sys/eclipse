@@ -684,7 +684,7 @@ def fig_gamma():
 
 
 def fig_magnitude_vs_obscuration():
-    ratio = 1.035
+    ratio = 1.079   # apparent Moon/Sun diameter ratio at greatest eclipse, 2027
     mag = np.linspace(0, 1, 200)
     ob = C.obscuration(mag, ratio)
     fig = page(8.6, 5.0)
@@ -707,13 +707,13 @@ def fig_magnitude_vs_obscuration():
     axd.axis("off")
     s = Circle((0, 0), 1, fc=SUN)
     axd.add_patch(s)
-    m = Circle((1 + 1.035 - 2 * 0.5, 0), 1.035, fc=NAVY)
+    m = Circle((1 + ratio - 2 * 0.5, 0), ratio, fc=NAVY)
     axd.add_patch(m)
     m.set_clip_path(s)
     axd.annotate("", (-1, -1.25), (0, -1.25), arrowprops=dict(arrowstyle="<->", color=INK))
     axd.text(-0.5, -1.5, "القدر ٠٫٥", ha="center", fontsize=9)
-    axd.text(0, 1.25, "الاحتجاب ≈ ٣٩٪ فقط", ha="center", fontsize=9)
-    footer(fig, "حُسبت النسبة لقطر قمر يعادل ١٫٠٣٥ من قطر الشمس كما في كسوف ٢٠٢٧.")
+    axd.text(0, 1.25, "الاحتجاب ≈ ٤٠٪ فقط", ha="center", fontsize=9)
+    footer(fig, "حُسبت النسبة لقطر قمر يعادل ١٫٠٧٩ من قطر الشمس كما في كسوف ٢٠٢٧.")
     save(fig, CH, "magnitude_vs_obscuration", "العلاقة بين قدر الكسوف ونسبة احتجاب قرص الشمس (محسوبة).", "chart")
 
 

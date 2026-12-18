@@ -27,7 +27,7 @@ def greatest():
     i = int(np.nanargmax(r["duration_s"]))
     e = E.eclipse_near(E.jd_from_date(2027, 8, 2, 10), "de421")
     return dict(lat=la[i], lon=lo[i], dur=r["duration_s"][i], t=r["tmax"][i], alt=r["sun_alt_deg"][i], gamma=e.gamma,
-                mag=float(r["magnitude"][i]))
+                mag=float(r["ratio"][i]))   # NASA quotes the Moon/Sun diameter ratio as the magnitude of a total eclipse
 
 
 # ------------------------------------------------------------------ 1 key numbers
@@ -44,9 +44,10 @@ def fig_key_numbers(G):
     header(fig, "كسوف ٢ أغسطس ٢٠٢٧ في أرقام", "قيم محسوبة لهذا الكتاب من عناصر بِسِل المنشورة لدى ناسا", color="white",
            sub_color="#c9d3e3")
     tiles = [(I.fmt_dur(G["dur"], long=True), "أطول مدة للكلية", "في صعيد مصر"),
-             (A(f"{np.nanmax(w):.0f}") + " كم", "أقصى عرض لمسار الكلية", "قرب خط عرض ٢٢° شمالًا"),
+             (A(f"{np.nanmax(w):.0f}") + " كم", "أقصى عرض لمسار الكلية",
+              "فوق جنوب غرب السعودية"),
              (A(f"{G['alt']:.0f}") + "°", "ارتفاع الشمس عند أطول كلية", "الشمس شبه عمودية"),
-             (A("11") + " دولة", "يمر بها مسار الكلية", "من إسبانيا إلى الصومال"),
+             (A("9") + " دول", "يمر بها مسار الكلية", "من إسبانيا إلى الصومال، ومعها جبل طارق"),
              (I.fmt_time(t_on, seconds=False) + " – " + I.fmt_time(t_off, seconds=False), "عمر الظل على الأرض (ت.ع)",
               "≈ " + A(f"{(t_off - t_on):.1f}") + " ساعة"),
              (A(f"{G['mag']:.3f}"), "قدر الكسوف عند الذروة", "القمر أكبر ظاهريًا من الشمس بنحو " + A(f"{(G['mag'] - 1) * 100:.0f}") + "٪")]
@@ -328,10 +329,12 @@ def fig_sun_position(rows):
 def fig_countries_best():
     best = []
     for key, (cname, codes, utc, tz, *_b) in COUNTRIES.items():
-        if key == "gibraltar":
+        if key in ("gibraltar", "sudan"):   # Halaib triangle is Egyptian-administered; no other Sudanese land in the path
             continue
         rr = []
         for n, la, lo in CITIES[key]:
+            if n in ("Ceuta", "Melilla"):     # represent Spain by its mainland
+                continue
             c = circ_city(la, lo)
             rr.append((c["duration_s"], n))
         d, n = max(rr)
