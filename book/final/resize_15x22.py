@@ -1,6 +1,10 @@
-"""Re-impose the book on a 15 x 22 cm page (from A4) for colour printing.
+"""Re-impose the book on a smaller page (from A4) for colour printing.
 
-python3 resize_15x22.py <in.docx> <out.docx>
+python3 resize_15x22.py <in.docx> <out.docx> [width_mm height_mm proportional]
+
+"proportional": every picture is scaled by the same factor as the text block (figures keep their
+size relative to the page, none is enlarged or capped), and the page-number style of each
+section (e.g. Hindi digits) is kept as in the source.
 
 - every section: page 150 x 220 mm (landscape section 220 x 150), mirrored margins with a binding gutter
 - cover page: full-bleed picture scaled to the new page
@@ -14,9 +18,13 @@ import zipfile
 
 MM = 56.6929          # twips per mm
 EMU_MM = 36000        # EMU per mm
-PW, PH = 150, 220
-TOP, BOTTOM, INSIDE, OUTSIDE, GUTTER = 18, 18, 15, 14, 5
-HDR, FTR = 9, 9
+PW, PH = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) > 4 else (150, 220)
+PROP = len(sys.argv) > 5 and sys.argv[5] == "proportional"
+TOP, BOTTOM, INSIDE, OUTSIDE, GUTTER = (18, 18, 15, 14, 5) if PW >= 150 else (16, 16, 14, 12, 4)
+import os
+OUTSIDE = float(os.environ.get("OUTSIDE_MM", OUTSIDE))     # nudge the text width if a layout engine stalls
+HDR, FTR = (9, 9) if PW >= 150 else (8, 8)
+OLD_W, OLD_H, OLD_M = 210.0, 297.0, 1247 / 56.6929     # A4 source with equal margins
 OLD_TW = 11906 - 2 * 1247                       # old A4 text width, twips
 NEW_TW = round((PW - INSIDE - OUTSIDE - GUTTER) * MM)
 K = NEW_TW / OLD_TW                             # width factor for tables and indents
@@ -40,7 +48,8 @@ def new_sect(s):
           else f'<w:pgSz w:w="{tw(PW)}" w:h="{tw(PH)}"/>')
     s = re.sub(r"<w:pgSz [^>]*/>", sz, s)
     s = re.sub(r"<w:pgMar [^>]*/>", mar, s)
-    s = re.sub(r"<w:pgNumType [^>]*/>", "", s)              # page numbers in Western digits (1, 2, 3)
+    if not PROP:
+        s = re.sub(r"<w:pgNumType [^>]*/>", "", s)          # page numbers in Western digits (1, 2, 3)
     return s, land
 
 
@@ -86,6 +95,12 @@ def fit(m):
     cx, cy = int(ext.group(1)), int(ext.group(2))
     if cover:
         ncx, ncy = int(bw), int(bh)                       # full bleed (A4 → 15×22 stretches ≤ 4 %)
+    elif PROP:
+        w, h = (PH, PW) if land else (PW, PH)
+        ow, oh = (OLD_H, OLD_W) if land else (OLD_W, OLD_H)
+        s = min((w - INSIDE - OUTSIDE - GUTTER) / (ow - 2 * OLD_M), (h - TOP - BOTTOM) / (oh - 2 * OLD_M))
+        s = min(s, bw / cx, bh / cy)                       # never past the text block
+        ncx, ncy = int(cx * s), int(cy * s)
     else:
         s = min(1.0, bw / cx, bh / cy)
         ncx, ncy = int(cx * s), int(cy * s)
