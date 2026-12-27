@@ -1,6 +1,8 @@
 """Make the Word file and the PDF render identically, and add Latin names of foreign people.
 
-python3 fonts_names_v5.py <in.docx> <out.docx>
+python3 fonts_names_v5.py <in.docx> <out.docx> [names]
+
+"names": only step 2 — the fonts, layout and everything else stay exactly as in the source.
 
 1. Arabic (complex-script) fonts: Simplified Arabic / Times New Roman -> Noto Naskh Arabic,
    Arial -> Noto Sans Arabic (body, headings, captions, headers, footers, theme). The four Noto files
@@ -45,6 +47,7 @@ NAMES = [
     (["آلان هول"], "Alan Hall"),
     (["سيفاريال"], "Sepharial"),
     (["بِسِل"], "Friedrich Bessel"),
+    (["بيلي"], "Francis Baily"),
 ]
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -80,7 +83,7 @@ def add_names(doc_xml):
     return doc_xml
 
 
-def main(src, out):
+def main(src, out, names_only=False):
     import docx
     d = docx.Document(src)
     body = d.element.body
@@ -92,7 +95,7 @@ def main(src, out):
         style = ps.get(W + "val") if ps is not None else ""
         if style == "Heading1":
             started = True                                   # skip the cover notes and the contents
-        if not started or style.startswith("Heading") or not txt:
+        if not started or style.startswith("Heading") or not txt or txt.lstrip().startswith("◆"):
             continue
         for k, (forms, latin) in enumerate(NAMES):
             if k in done:
@@ -109,6 +112,13 @@ def main(src, out):
                     done.add(k)
                     txt = "".join(t.text or "" for t in p.iter(W + "t"))
                 break
+    if names_only:
+        missing = [NAMES[k][1] for k in range(len(NAMES)) if k not in done]
+        if missing:
+            print("not found in text:", missing)
+        d.save(out)
+        print("names added:", len(done), "->", out)
+        return
     # a paragraph holding only a page break can fall at the top of a new page and leave a blank page;
     # turn it into «page break before» on the following paragraph
     ORDER = ["pStyle", "keepNext", "keepLines"]
@@ -248,4 +258,4 @@ def insert_latin(p, pos, latin):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], len(sys.argv) > 3 and sys.argv[3] == "names")
