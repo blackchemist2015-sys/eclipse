@@ -6,7 +6,7 @@ python3 resize_15x22.py <in.docx> <out.docx>
 - cover page: full-bleed picture scaled to the new page
 - every inline picture scaled down (aspect kept) to fit the text block of its section
 - tables, cell widths and indents scaled to the new text width
-- page numbers in Arabic-Indic digits throughout (as in the contents table)
+- page numbers in Western digits throughout (as in the contents table)
 """
 import re
 import sys
@@ -40,10 +40,7 @@ def new_sect(s):
           else f'<w:pgSz w:w="{tw(PW)}" w:h="{tw(PH)}"/>')
     s = re.sub(r"<w:pgSz [^>]*/>", sz, s)
     s = re.sub(r"<w:pgMar [^>]*/>", mar, s)
-    if "<w:pgNumType" in s:
-        s = re.sub(r"<w:pgNumType [^>]*/>", '<w:pgNumType w:fmt="hindiNumbers"/>', s)
-    else:
-        s = s.replace("<w:cols ", '<w:pgNumType w:fmt="hindiNumbers"/><w:cols ', 1)
+    s = re.sub(r"<w:pgNumType [^>]*/>", "", s)              # page numbers in Western digits (1, 2, 3)
     return s, land
 
 
