@@ -12,7 +12,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 FRONT_SRC, OUT = sys.argv[1], sys.argv[2]
-SPINE = float(sys.argv[3]) if len(sys.argv) > 3 else 15.0     # 302 pages on ~100 µm paper
+SPINE = float(sys.argv[3]) if len(sys.argv) > 3 else 12.0     # 242 pages on ~100 µm paper
 TEXT = not (len(sys.argv) > 4 and sys.argv[4] == "notext")    # "notext": artwork only (pass the cleaned front)
 DPI = 300
 TRIM_W, TRIM_H, BLEED = 150.0, 220.0, 3.0
