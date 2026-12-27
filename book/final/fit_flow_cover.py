@@ -1,7 +1,7 @@
 """Fit the Flow-designed wraparound cover (16:9, front | spine | back) to the printed size:
 15 x 22 cm trim, spine SPINE mm, 3 mm bleed, 300 dpi.
 
-python3 fit_flow_cover.py <flow.jpg> <out_dir> [spine_mm]
+python3 fit_flow_cover.py <flow.jpg> <out_dir> [spine_mm] [trim_w_mm trim_h_mm]
 
 The art keeps its width (front and back panels each become 150 + 3 mm); the spine is cut to the
 spine width around its lettering; the missing height (the 16:9 art is too short for 22 cm) is
@@ -16,7 +16,9 @@ from PIL import Image, ImageDraw, ImageFilter
 
 SRC, OUT = sys.argv[1], sys.argv[2]
 SPINE = float(sys.argv[3]) if len(sys.argv) > 3 else 12.0
-DPI, TRIM_W, TRIM_H, BLEED = 300, 150.0, 220.0, 3.0
+DPI, BLEED = 300, 3.0
+TRIM_W, TRIM_H = (float(sys.argv[4]), float(sys.argv[5])) if len(sys.argv) > 5 else (150.0, 220.0)
+TAG = "" if (TRIM_W, TRIM_H) == (150.0, 220.0) else f"_{TRIM_W / 10:g}x{TRIM_H / 10:g}"
 px = lambda mm: round(mm * DPI / 25.4)
 
 im = np.asarray(Image.open(SRC).convert("RGB")).astype(float)
@@ -71,9 +73,9 @@ cover = Image.fromarray(np.clip(full, 0, 255).astype(np.uint8)).resize((W, H), I
 cover = cover.filter(ImageFilter.UnsharpMask(radius=2, percent=60, threshold=2))
 
 os.makedirs(OUT, exist_ok=True)
-pdf = os.path.join(OUT, "غلاف_Flow_للطباعة.pdf")
+pdf = os.path.join(OUT, f"غلاف_Flow{TAG}_للطباعة.pdf")
 cover.save(pdf, "PDF", resolution=DPI, quality=95)
-cover.save(os.path.join(OUT, "غلاف_Flow_300dpi.png"))
+cover.save(os.path.join(OUT, f"غلاف_Flow{TAG}_300dpi.png"))
 prev = cover.copy()
 g = ImageDraw.Draw(prev)
 bl = px(BLEED)
@@ -84,5 +86,5 @@ sf = px(BLEED + 5)
 g.rectangle((sf, sf, px(BLEED + TRIM_W - 5), H - sf), outline=(255, 0, 255), width=4)
 g.rectangle((px(BLEED + TRIM_W + SPINE + 5), sf, W - sf, H - sf), outline=(255, 0, 255), width=4)
 prev.thumbnail((2400, 2400))
-prev.save(os.path.join(OUT, "غلاف_Flow_معاينة_بالأدلة.png"))
+prev.save(os.path.join(OUT, f"غلاف_Flow{TAG}_معاينة_بالأدلة.png"))
 print(f"{W * 25.4 / DPI:.1f} x {H * 25.4 / DPI:.1f} mm, upscale x{W / aw:.2f} ->", pdf)
