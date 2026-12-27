@@ -13,7 +13,7 @@ import sys
 import zipfile
 
 src, dst = sys.argv[1], sys.argv[2]
-PAGES = sys.argv[3] if len(sys.argv) > 3 else "٢٤٠"
+PAGES = sys.argv[3] if len(sys.argv) > 3 else "٢٤٠"          # "-": leave pages and trim size blank (author's A4 master)
 EAST = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 PAGES = PAGES.translate(EAST)
 
@@ -60,8 +60,8 @@ rows = [
     ("تأليف", "أسامة فتحي إمام"),
     ("تصدير", "أ. د. حميد مجول النعيمي"),
     ("الطبعة", "الأولى ٢٠٢٧م"),
-    ("عدد الصفحات", f"{PAGES} صفحة، بالألوان"),
-    ("المقاس", "١٥ × ٢٢ سم"),
+    ("عدد الصفحات", f"{PAGES} صفحة، بالألوان" if PAGES != "-" else DOTS),
+    ("المقاس", "١٥ × ٢٢ سم" if PAGES != "-" else DOTS),
     ("رقم الإيداع بدار الكتب المصرية", DOTS),
     ("الترقيم الدولي (ISBN)", DOTS),
     ("الناشر", DOTS),
