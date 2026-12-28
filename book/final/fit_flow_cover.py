@@ -56,10 +56,30 @@ for _ in range(int(top * aw / 260)):
         continue
     b = rng.choice([60, 90, 140, 210], p=[.5, .3, .15, .05])
     sky[y, x] = np.minimum(255, sky[y, x] + b)
-# below: the bottom rows faded toward near-black
-last = art[-6:].mean(axis=0)
+# below: the bottom rows faded toward near-black; repeating them unchanged draws vertical streaks,
+# so each new row is blurred sideways a little more (the streaks melt into a smooth gradient)
+last = art[-3:].mean(axis=0)
+seg = [(0, FRONT[1] - FRONT[0]), (FRONT[1] - FRONT[0], FRONT[1] - FRONT[0] + sp), (FRONT[1] - FRONT[0] + sp, aw)]
+
+
+def hblur(row, r):
+    """sideways box blur of one row, done per panel so the spine keeps its own colour"""
+    if r == 0:
+        return row
+    out = row.copy()
+    for x0, x1 in seg:
+        piece = np.clip(row[x0:x1][None].repeat(3, 0), 0, 255).astype(np.uint8)
+        out[x0:x1] = np.asarray(Image.fromarray(piece).filter(ImageFilter.BoxBlur(r))).astype(float)[1]
+    return out
+
+
+levels = [hblur(last, r) for r in (0, 4, 10, 20, 40, 70, 100)]
+pos = (len(levels) - 1) * np.linspace(0, 1, bot) ** 0.6
+lo = np.floor(pos).astype(int); hi = np.minimum(lo + 1, len(levels) - 1); wt = (pos - lo)[:, None, None]
+L = np.stack(levels)
+mir = L[lo] * (1 - wt) + L[hi] * wt
 f = np.linspace(1.0, 0.35, bot)[:, None, None]
-ground = last[None] * f + rng.normal(0, 1.5, (bot, aw, 3))
+ground = mir * f + rng.normal(0, 1.5, (bot, aw, 3))
 full = np.concatenate([sky, art, ground], axis=0)
 # soften the two seams
 for y in (top, top + h):

@@ -1,6 +1,6 @@
 """Correct three texts on the back of the Flow cover, directly on the artwork.
 
-python3 cover_text_fix.py <flow.jpg> <out.png>
+python3 cover_text_fix.py <flow.jpg> <out.png> [title,blurb,number]
 
 1. title, line 2: «والنهار يتحول لليل» -> «والنهار يتحول إلى ليل»
 2. blurb, line 2: «وثلاث و عشرين» -> «وثلاثا وعشرين» (no tanween mark: it would touch the line above)
@@ -95,24 +95,32 @@ def draw(img, txt, size, xy, anchor, colours=None, rows=None, fill=(243, 243, 24
     img.alpha_composite(lay, (ox, oy))
 
 
-def main(src, out):
+def main(src, out, only=None):
+    want = lambda k: only is None or k in only
     a = np.asarray(Image.open(src).convert("RGB")).copy()
     # measured on the artwork: ink top, baseline, ink bottom of each line
     tbox = (1290, 190, 1760, 268)            # title line 2: top 195, baseline 239
     gold = row_colours(a, tbox, 95)
     nbox = (1208, 660, 1278, 699)            # «٢٢٣»: top 665, baseline 694
     ngold = row_colours(a, nbox, 95)
-    a = erase(a, tbox, 70, grow=4)
-    a = erase(a, (1550, 343, 1697, 380), 70, grow=2)     # «وثلاث و عشرين»
-    a = erase(a, nbox, 60, grow=3)
+    if want("title"):
+        a = erase(a, tbox, 70, grow=4)
+    if want("blurb"):
+        a = erase(a, (1550, 343, 1697, 380), 70, grow=2)     # «وثلاث و عشرين»
+    if want("number"):
+        a = erase(a, nbox, 60, grow=3)
 
     img = Image.fromarray(a).convert("RGBA")
-    draw(img, "والنهار يتحول إلى ليل", size_for(239 - 195), ((1308 + 1735) // 2, 239), "ms", gold, (190, 268))
-    draw(img, "وثلاثا وعشرين", size_for(364 - 346), (1693, 364), "rs", shadow=False, max_w=1693 - 1555)
-    draw(img, "٢٢٧", size_for(694 - 665, "٢"), ((1214 + 1272) // 2, 694), "ms", ngold, (660, 699))
+    if want("title"):
+        draw(img, "والنهار يتحول إلى ليل", size_for(239 - 195), ((1308 + 1735) // 2, 239), "ms", gold, (190, 268))
+    if want("blurb"):
+        draw(img, "وثلاثا وعشرين", size_for(364 - 346), (1693, 364), "rs", shadow=False, max_w=1693 - 1555)
+    if want("number"):
+        draw(img, "٢٢٧", size_for(694 - 665, "٢"), ((1214 + 1272) // 2, 694), "ms", ngold, (660, 699))
     img.convert("RGB").save(out)
     print("->", out)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    # optional third argument: comma list of title,blurb,number (default: all three)
+    main(sys.argv[1], sys.argv[2], sys.argv[3].split(",") if len(sys.argv) > 3 else None)
