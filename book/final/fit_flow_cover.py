@@ -18,7 +18,7 @@ SRC, OUT = sys.argv[1], sys.argv[2]
 SPINE = float(sys.argv[3]) if len(sys.argv) > 3 else 12.0
 DPI, BLEED = 300, 3.0
 TRIM_W, TRIM_H = (float(sys.argv[4]), float(sys.argv[5])) if len(sys.argv) > 5 else (150.0, 220.0)
-TAG = "" if (TRIM_W, TRIM_H) == (150.0, 220.0) else f"_{TRIM_W / 10:g}x{TRIM_H / 10:g}"
+TAG = ("" if (TRIM_W, TRIM_H) == (150.0, 220.0) else f"_{TRIM_W / 10:g}x{TRIM_H / 10:g}") + os.environ.get("COVER_TAG", "")
 px = lambda mm: round(mm * DPI / 25.4)
 
 im = np.asarray(Image.open(SRC).convert("RGB")).astype(float)
