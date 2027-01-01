@@ -16,7 +16,10 @@ from PIL import Image, ImageDraw, ImageFilter
 
 SRC, OUT = sys.argv[1], sys.argv[2]
 SPINE = float(sys.argv[3]) if len(sys.argv) > 3 else 12.0
-DPI, BLEED = 300, 3.0
+BLEED = 3.0
+# COVER_DPI: a number, or "native" = the art's own resolution (no resampling, nothing thrown away)
+DPI_ENV = os.environ.get("COVER_DPI", "300")
+DPI = 300.0 if DPI_ENV == "native" else float(DPI_ENV)
 TRIM_W, TRIM_H = (float(sys.argv[4]), float(sys.argv[5])) if len(sys.argv) > 5 else (150.0, 220.0)
 TAG = ("" if (TRIM_W, TRIM_H) == (150.0, 220.0) else f"_{TRIM_W / 10:g}x{TRIM_H / 10:g}") + os.environ.get("COVER_TAG", "")
 px = lambda mm: round(mm * DPI / 25.4)
@@ -31,6 +34,8 @@ s0, s1 = dark.min(), dark.max() + 1                       # spine strip in the a
 FRONT = (0, s0)                                           # front panel incl. its outer bleed
 BACK = (s1, w)
 mm_px = (FRONT[1] - FRONT[0]) / (BLEED + TRIM_W)          # art pixels per mm
+if DPI_ENV == "native":
+    DPI = mm_px * 25.4
 sp = round(SPINE * mm_px)
 c = (s0 + s1) // 2
 SPN = (c - sp // 2, c - sp // 2 + sp)
@@ -87,6 +92,37 @@ for y in (top, top + h):
     full[a:b] = np.asarray(Image.fromarray(np.clip(full[a - 10:b + 10], 0, 255).astype(np.uint8)).filter(
         ImageFilter.GaussianBlur(3))).astype(float)[10:-10]
 
+def write_pdf(img, path):
+    """one-page PDF with the picture stored losslessly (Flate), page = trim + bleed,
+    TrimBox 3 mm inside it and BleedBox = MediaBox, as printers expect"""
+    import zlib
+    w_pt, h_pt = img.width * 72 / DPI, img.height * 72 / DPI
+    b = BLEED * 72 / 25.4
+    data = zlib.compress(img.convert("RGB").tobytes(), 9)
+    box = lambda x0, y0, x1, y1: f"[{x0:.3f} {y0:.3f} {x1:.3f} {y1:.3f}]"
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (f"<< /Type /Page /Parent 2 0 R /MediaBox {box(0, 0, w_pt, h_pt)} /BleedBox {box(0, 0, w_pt, h_pt)} "
+         f"/TrimBox {box(b, b, w_pt - b, h_pt - b)} /Resources << /XObject << /Im0 4 0 R >> >> "
+         f"/Contents 5 0 R >>").encode(),
+        (f"<< /Type /XObject /Subtype /Image /Width {img.width} /Height {img.height} /ColorSpace /DeviceRGB "
+         f"/BitsPerComponent 8 /Filter /FlateDecode /Length {len(data)} >>\nstream\n").encode() + data + b"\nendstream",
+    ]
+    content = f"q {w_pt:.3f} 0 0 {h_pt:.3f} 0 0 cm /Im0 Do Q".encode()
+    objs.append(f"<< /Length {len(content)} >>\nstream\n".encode() + content + b"\nendstream")
+    out, offs = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"), []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += f"{i} 0 obj\n".encode() + o + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offs)
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    with open(path, "wb") as fh:
+        fh.write(out)
+
+
 W = px(BLEED + TRIM_W + SPINE + TRIM_W + BLEED)
 H = px(TRIM_H + 2 * BLEED)
 cover = Image.fromarray(np.clip(full, 0, 255).astype(np.uint8)).resize((W, H), Image.LANCZOS)
@@ -94,8 +130,8 @@ cover = cover.filter(ImageFilter.UnsharpMask(radius=2, percent=60, threshold=2))
 
 os.makedirs(OUT, exist_ok=True)
 pdf = os.path.join(OUT, f"غلاف_Flow{TAG}_للطباعة.pdf")
-cover.save(pdf, "PDF", resolution=DPI, quality=95)
-cover.save(os.path.join(OUT, f"غلاف_Flow{TAG}_300dpi.png"))
+write_pdf(cover, pdf)
+cover.save(os.path.join(OUT, f"غلاف_Flow{TAG}_{round(DPI)}dpi.png"), dpi=(DPI, DPI))
 prev = cover.copy()
 g = ImageDraw.Draw(prev)
 bl = px(BLEED)
