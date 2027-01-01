@@ -55,6 +55,52 @@ if I.is_ar():
     I.load_fonts()
 AR = I.is_ar()
 TITLE_FONT = I.AR_TITLE_FONT if AR else ["DejaVu Sans"]
+# MAP_FIG_SCALE < 1 draws a map on a smaller sheet with the same point sizes, i.e. with relatively larger
+# lettering, for the printed book (the atlas was designed for screens, about 40 cm wide)
+_FS = float(os.environ.get("MAP_FIG_SCALE", "1") or 1)
+if _FS != 1:
+    _figure, _subplots = plt.figure, plt.subplots
+
+    def _fig(*a, figsize=None, **k):
+        if figsize is not None:
+            figsize = (figsize[0] * _FS, figsize[1] * _FS)
+        return _figure(*a, figsize=figsize, **k)
+
+    def _sub(*a, figsize=None, **k):
+        if figsize is not None:
+            figsize = (figsize[0] * _FS, figsize[1] * _FS)
+        return _subplots(*a, figsize=figsize, **k)
+    plt.figure, plt.subplots = _fig, _sub
+
+def _fit_titles(fig, steps=30):
+    """On the smaller print sheet, shrink titles that run off the page or into each other."""
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    W, H = fig.canvas.get_width_height()
+    ts = [t for t in fig.texts if t.get_visible() and t.get_text().strip()]
+    for ax in fig.axes:
+        ts += [t for t in (ax.title, ax._left_title, ax._right_title) if t.get_visible() and t.get_text().strip()]
+        ts += [t for t in ax.texts if t.get_transform() == ax.transAxes and t.get_visible()]   # subtitles
+    touch = lambda b, c: min(b.x1, c.x1) - max(b.x0, c.x0) > 1 and min(b.y1, c.y1) - max(b.y0, c.y0) > 1
+    bb = [t.get_window_extent(r) for t in ts]
+    # pairs that share a line on purpose (a multi-line block split in two) are not pulled apart
+    was = {(i, j) for i in range(len(bb)) for j in range(i + 1, len(bb))
+           if touch(bb[i], bb[j]) and ts[i].axes is ts[j].axes}
+    for _ in range(steps):
+        bb = [t.get_window_extent(r) for t in ts]
+        bad = set()
+        for i, b in enumerate(bb):
+            if b.x0 < 2 or b.x1 > W - 2 or b.y1 > H - 1:
+                bad.add(i)
+            for j in range(i + 1, len(bb)):
+                if (i, j) not in was and touch(b, bb[j]):
+                    bad.add(i if ts[i].get_fontsize() >= ts[j].get_fontsize() else j)
+        if not bad:
+            break
+        for i in bad:
+            ts[i].set_fontsize(ts[i].get_fontsize() * 0.95)
+
+
 plt.rcParams.update({
     "font.family": I.AR_FONT if AR else ["DejaVu Sans"], "font.size": 9, "axes.edgecolor": MUTED,
     "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2,
@@ -300,10 +346,151 @@ def footer(fig, extra=""):
 def save(fig, name):
     os.makedirs(MAPS, exist_ok=True)
     path = os.path.join(MAPS, name + ".png")
-    fig.savefig(path, dpi=150, facecolor="white")
+    if os.environ.get("MAP_TEXT_SCALE") and not getattr(fig, "_nogrow", False):   # larger lettering for the printed book (see book/textgrow.py)
+        import sys
+        sys.path.insert(0, os.path.join(ROOT, "book"))
+        from textgrow import grow_text
+        grow_text(fig, os.environ["MAP_TEXT_SCALE"], name=name)
+    if _FS != 1 or getattr(fig, "_print", False):
+        _fit_titles(fig)
+    fig.savefig(path, dpi=400 if getattr(fig, "_print", False) else 150 / _FS, facecolor="white")
     plt.close(fig)
     print("wrote", os.path.relpath(path, ROOT))
     return path
+
+
+def city_map_print(idx, name, gov, lat, lon):
+    """The city map laid out for the printed book, where it is 11 cm wide and two fit on a page: the map
+    and the table of contact times side by side, the phases in a strip along the foot.  The sheet is
+    14.2 cm wide, so it is printed at 0.77 of its size and the point sizes below come out at 5-9 pt."""
+    utc = 3
+    c = city_circumstances(lat, lon, utc)
+    W, H = 5.6, 3.92
+    fig = plt.figure(figsize=(W, H))
+    fig._print = True
+    y = lambda inch: inch / H                  # heights below are given in inches from the foot
+    x = lambda inch: inch / W
+    rect = [x(0.06), y(1.02), x(2.62), y(2.42)]
+    ratio = (W * rect[2]) / (H * rect[3])
+    half = 0.72
+    lat0, lat1 = lat - half, lat + half
+    hl = half * ratio / np.cos(np.radians(lat))
+    lon0, lon1 = lon - hl, lon + hl
+    ax = fig.add_axes(rect)
+    setup_axes(ax, lon0, lon1, lat0, lat1, highlight=["EGY"], admin1_for=["EGY"], admin1_labels=False)
+    ax.tick_params(labelsize=6.6, pad=1.5)
+    ax.xaxis.set_major_locator(plt.MaxNLocator(3))
+    ax.yaxis.set_major_locator(plt.MaxNLocator(4))
+    LON, LAT, r = grid(lon0, lon1, lat0, lat1, n=220)
+    draw_field(ax, LON, LAT, r, obs_fill=c["duration_s"] <= 0, label_size=7)
+    draw_path(ax)
+    draw_cities(ax, list(CITIES["egypt"]), lon0, lon1, lat0, lat1, utc, fontsize=7.2, highlight=name, min_sep=0.2)
+    span = lon1 - lon0                 # no longitude label hard against the left edge of the sheet
+    ax.set_xticks([t for t in ax.get_xticks() if lon0 + 0.1 * span < t < lon1 - 0.03 * span])
+    fig.text(x(W - 0.03), y(H - 0.03), T("city_title", name=I.place(name), gov=I.governorate(gov)), ha="right",
+             va="top", fontsize=11, fontweight="bold", fontfamily=TITLE_FONT, color=INK)
+    fig.text(x(W - 0.03), y(H - 0.29), T("city_sub", lat=I.fmt_lat(lat, 4), lon=I.fmt_lon(lon, 4)),
+             ha="right", va="top", fontsize=6.8, color=INK2)
+    # one colour key on the map (the duration of totality, or the obscuration outside the path)
+    from mpl_toolkits.axes_grid1.inset_locator import inset_axes
+    from matplotlib.patches import Rectangle
+    cax = inset_axes(ax, width="80%", height="4.5%", loc="lower center", borderpad=0.9)
+    ax.add_patch(Rectangle((0, 0), 1, 0.2, transform=ax.transAxes, facecolor="white", alpha=0.85, lw=0, zorder=9.5))
+    cax.set_zorder(10)
+    if c["duration_s"] > 0:
+        cb = fig.colorbar(plt.cm.ScalarMappable(norm=DUR_NORM, cmap=DUR_CMAP), cax=cax, orientation="horizontal",
+                          ticks=DUR_LEVELS[::4])
+        cb.ax.set_xticklabels([I.num(f"{int(v // 60)}:{int(v % 60):02d}") for v in DUR_LEVELS[::4]], fontsize=6)
+        cb.ax.set_title(T("dur_bar"), fontsize=6.6, color=INK2, pad=1.5)
+    else:
+        cb = fig.colorbar(plt.cm.ScalarMappable(norm=OBS_NORM, cmap=OBS_CMAP), cax=cax, orientation="horizontal",
+                          ticks=OBS_LEVELS[::2])
+        cb.ax.set_xticklabels([I.num(f"{v * 100:.0f}") for v in OBS_LEVELS[::2]], fontsize=6)
+        cb.ax.set_title(T("obs_bar"), fontsize=6.6, color=INK2, pad=1.5)
+    cb.ax.tick_params(length=2, pad=1)
+    # table (right)
+    axt = fig.add_axes([x(3.12), y(1.0), x(2.45), y(2.44)])
+    axt.axis("off")
+    total = c["duration_s"] > 0
+    tm = lambda key: I.fmt_time(c[key], utc)
+    whole = (c["c4"] - c["c1"]) * 3600
+    rows = [
+        (T("r_type"), T("TOTAL") if total else T("Partial")),
+        (T("r_c1"), tm("c1")),
+        (T("r_c2"), tm("c2") if total else "—"),
+        (T("r_max"), tm("tmax")),
+        (T("r_c3"), tm("c3") if total else "—"),
+        (T("r_c4"), tm("c4")),
+        (T("r_dur"), I.fmt_dur(c["duration_s"], long=True) if total else T("outside")),
+        (T("r_whole"), I.fmt_dur(whole, long=True)),
+        (T("r_mag"), I.num(f"{c['magnitude']:.4f}")),
+        (T("r_obs"), I.num(f"{c['obscuration'] * 100:.2f}") + " ٪"),
+        (T("r_alt"), I.num(f"{c['sun_alt']:.1f}") + "° / " + I.num(f"{c['sun_az']:.1f}") + "°"),
+    ]
+    tb = axt.table(cellText=[[b, a] for a, b in rows], colWidths=[0.42, 0.58], bbox=[0, 0, 1, 1], cellLoc="right")
+    tb.auto_set_font_size(False)
+    tb.set_fontsize(7.3)
+    for (ri, ci), cell in tb.get_celld().items():
+        cell.set_edgecolor("#e4e2dc")
+        cell.PAD = 0.03
+        cell.set_text_props(color=INK2 if ci == 1 else INK, fontweight="bold" if (ci == 0 and ri in (0, 6)) else "normal")
+        if ri == 0:
+            cell.set_facecolor(BLUE[2] if total else ORANGE[1])
+    # phases (strip along the foot): the title at its left end, then the seven discs
+    seq = disk_sequence(lat, lon, c)
+    sw, sh = W - 0.06, 0.48
+    axd = fig.add_axes([x(0.03), y(0.16), x(sw), y(sh)])
+    axd.set_facecolor("#0f1b2d")
+    rs0 = seq[0][3]
+    Y = 1.65 * rs0
+    X = 2 * Y * sw / sh                       # data width that keeps the discs round
+    x0 = -X / 2
+    spacing = (X - 9.6 * rs0) / 7
+    for k, (th, dx, dy, rs, rm) in enumerate(seq):
+        cx, cy = X / 2 - 1.15 * rs0 - k * spacing, 0.0
+        if c["duration_s"] > 0 and k == 3:
+            for gr, al in [(1.5, 0.08), (1.32, 0.14), (1.15, 0.25)]:
+                axd.add_patch(Circle((cx, cy), rs * gr, color="#e9f1ff", alpha=al, lw=0))
+        sun = Circle((cx, cy), rs, color="#f7b733", lw=0)
+        axd.add_patch(sun)
+        moon = Circle((cx + dx, cy + dy), rm, color="#0f1b2d", lw=0)
+        axd.add_patch(moon)
+        moon.set_clip_path(sun)
+        lab = [T("C1"), "", "", T("Max"), "", "", T("C4")][k]
+        tm_ = I.fmt_time(th, utc, seconds=False)
+        axd.text(cx - 1.3 * rs, cy, f"{tm_}\n{lab}" if lab else tm_, color="white", ha="right", va="center",
+                 fontsize=6.8, linespacing=1.0)
+    axd.text(x0 + 0.35 * rs0, 0, T("phases_title", name=I.place(name)).replace(" (", "\n("), color="#cfd8e6",
+             ha="left", va="center", fontsize=6.3, linespacing=1.1, fontweight="bold")
+    axd.set_xlim(x0, X / 2)
+    axd.set_ylim(-Y, Y)
+    axd.set_xticks([])
+    axd.set_yticks([])
+    fig.text(x(W - 0.03), y(0.02), T("source"), fontsize=5.4, color=MUTED, ha="right", va="bottom")
+    # a city label that would stick out of the map is moved to another side of its dot, or left out
+    fig.canvas.draw()
+    rr = fig.canvas.get_renderer()
+    box = ax.get_window_extent(rr)
+    edge = lambda b: b.x0 < box.x0 - 1 or b.x1 > box.x1 + 1 or b.y0 < box.y0 - 1 or b.y1 > box.y1 + 1
+    for t in list(ax.texts):
+        if not edge(t.get_window_extent(rr)):
+            continue
+        others = [u.get_window_extent(rr) for u in ax.texts if u is not t and hasattr(u, "xyann")]
+        out = lambda b: edge(b) or any(min(b.x1, o.x1) > max(b.x0, o.x0) and min(b.y1, o.y1) > max(b.y0, o.y0)
+                                       for o in others)
+        if not hasattr(t, "xyann"):
+            t.remove()
+            continue
+        for (dx, dy), ha, va in (((-5, -3), "right", "top"), ((5, 3), "left", "bottom"), ((5, -3), "left", "top")):
+            t.xyann = (dx, dy)
+            t.set_ha(ha)
+            t.set_va(va)
+            if not out(t.get_window_extent(rr)):
+                break
+        else:
+            t.remove()
+    fig._nogrow = True
+    save(fig, f"{idx:02d}_egypt_city_{slug(name)}")
 
 
 # ----------------------------------------------------------------- world overview maps
@@ -580,6 +767,10 @@ def egypt_contact_times(idx):
     fig.suptitle(T("times_title"), fontsize=13, fontweight="bold", x=0.99 if AR else 0.01, ha="right" if AR else "left",
                  fontfamily=TITLE_FONT)
     fig.tight_layout(rect=(0, 0.02, 1, 0.96))
+    if _FS != 1:                       # on the print sheet lift the maps clear of the source line
+        for ax in axs:
+            p = ax.get_position()
+            ax.set_position([p.x0, p.y0 + 0.035, p.width, p.height - 0.035])
     footer(fig)
     return save(fig, f"{idx:02d}_egypt_contact_times")
 
@@ -608,6 +799,8 @@ def disk_sequence(lat, lon, c):
 
 
 def city_map(idx, name, gov, lat, lon):
+    if AR and os.environ.get("MAP_PRINT"):
+        return city_map_print(idx, name, gov, lat, lon)
     utc, tzl = 3, "EEST"
     c = city_circumstances(lat, lon, utc)
     half = 1.35
@@ -757,18 +950,25 @@ def main():
     os.makedirs(RESULTS, exist_ok=True)
     if not AR:
         write_tables()
+    only = {int(x) for x in os.environ.get("MAPS_ONLY", "").split(",") if x.strip()}
+    want = lambda k: not only or k in only       # MAPS_ONLY=1,2,10 redraws just those maps
     i = 1
-    world_overview(i); i += 1
-    regional_overview(i); i += 1
-    central_line_profile(i); i += 1
-    for key in COUNTRIES:
-        country_map(i, key)
+    for f in (world_overview, regional_overview, central_line_profile):
+        if want(i):
+            f(i)
         i += 1
-    egypt_governorates(i); i += 1
-    egypt_contact_times(i); i += 1
+    for key in COUNTRIES:
+        if want(i):
+            country_map(i, key)
+        i += 1
+    for f in (egypt_governorates, egypt_contact_times):
+        if want(i):
+            f(i)
+        i += 1
     for name, gov, la, lo, own in EGYPT_CITIES:
         if own:
-            city_map(i, name, gov, la, lo)
+            if want(i):
+                city_map(i, name, gov, la, lo)
             i += 1
     print(f"{i - 1} maps written")
 

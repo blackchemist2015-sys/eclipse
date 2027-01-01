@@ -1,5 +1,7 @@
-"""Export a print-quality PDF (no image downsampling, lossless image compression, all fonts embedded).
-python3 export_print_pdf.py <book.docx> <out.pdf>"""
+"""Export a print-quality PDF (no image downsampling, maximum image quality, all fonts embedded).
+python3 export_print_pdf.py <book.docx> <out.pdf> [refs.json]
+Page references (the contents list) are recalculated first; with refs.json the page each PAGEREF
+bookmark lands on is written out, so the .docx can be given the same numbers (set_toc_pages.py)."""
 import os, subprocess, sys, tempfile, time
 import uno
 from com.sun.star.beans import PropertyValue
@@ -27,9 +29,25 @@ try:
     doc = desktop.loadComponentFromURL(uno.systemPathToFileUrl(os.path.abspath(sys.argv[1])), "_blank", 0,
                                        (prop("Hidden", True),))
     doc.refresh()
+    fields = doc.getTextFields()
+    fields.refresh()
+    if len(sys.argv) > 3:
+        import json
+        refs = {}
+        en = fields.createEnumeration()
+        while en.hasMoreElements():
+            f = en.nextElement()
+            if f.supportsService("com.sun.star.text.TextField.GetReference"):
+                try:
+                    refs[f.SourceName] = f.getPresentation(False)
+                except Exception:
+                    pass
+        json.dump(refs, open(sys.argv[3], "w"), ensure_ascii=False, indent=0)
     fd = uno.Any("[]com.sun.star.beans.PropertyValue", tuple([
         prop("ReduceImageResolution", False),
-        prop("UseLosslessCompression", True),
+        # JPEG pictures go in as they are (no resampling); the rest losslessly only with PDF_LOSSLESS=1,
+        # otherwise as JPEG at quality 100 (keeps the file under the 100 MB a repository takes)
+        prop("UseLosslessCompression", os.environ.get("PDF_LOSSLESS") == "1"),
         prop("Quality", 100),
         prop("EmbedStandardFonts", True),
         prop("ExportBookmarks", True),

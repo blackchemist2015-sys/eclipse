@@ -286,6 +286,14 @@ def save(fig, chapter, slug, caption, kind="infographic"):
     os.makedirs(d, exist_ok=True)
     fname = f"fig_{chapter}_{n:02d}_{slug}.png"
     path = os.path.join(d, fname)
+    from textgrow import grow_text
+    only = os.environ.get("ONLY_FIGS")
+    if only and not any(o in fname for o in only.split(",")):
+        plt.close(fig)
+        CATALOGUE.append(dict(chapter=chapter, number=f"{chapter}-{n}", number_ar=A(f"{n}") + "-" + A(f"{chapter}"),
+                              file=os.path.relpath(path, os.path.join(ROOT, "book")), caption=caption, kind=kind))
+        return path
+    grow_text(fig, name=fname)
     make_room_for_footer(fig)
     check_overlaps(fig, fname)
     fig.savefig(path, dpi=DPI, facecolor=fig.get_facecolor())
