@@ -235,6 +235,13 @@ def strip_map(k, title, lon0, lon1, lat0, lat1, rows):
     tt = tt[np.isfinite(C.central_line(B, tt)[0])]      # path_limits drops times with no central line
     lac, loc, lnt, ont, lst, ost = C.path_limits(B, tt)
     cr = C.local_circumstances(B, lac, loc)
+    # the computed cities' dots go down first, so the time labels can keep off them
+    shown = [rr for rr in rows if lon0 < rr["lon"] < lon1 and lat0 < rr["lat"] < lat1 and rr["magnitude"] > 0]
+    for rr in shown:
+        ax.plot(rr["lon"], rr["lat"], "o", ms=5, mfc=RED if rr["duration_s"] > 0 else INK, mec="white", mew=0.9,
+                zorder=9)
+    rend = fig.canvas.get_renderer()
+    dots = [ax.transData.transform((rr["lon"], rr["lat"])) for rr in shown]
     labels = []
     for j in range(len(tt)):
         if lon0 + 0.03 * (lon1 - lon0) < loc[j] < lon1 - 0.03 * (lon1 - lon0) and lat0 < lac[j] < lat1:
@@ -242,9 +249,30 @@ def strip_map(k, title, lon0, lon1, lat0, lat1, rows):
             ax.plot(loc[j], lac[j], "o", ms=3.2, color="#1f1f1d", zorder=6.5)
             txt = (f"{I.fmt_time(tt[j] + T0, seconds=False)} ت.ع\n{I.fmt_dur(float(cr['duration_s'][j]))}\n"
                    f"{A(f'{float(cr['sun_alt_deg'][j]):.0f}')}°")
-            labels.append(ax.annotate(txt, (loc[j], lac[j]), xytext=(4, 4), textcoords="offset points", fontsize=7.4,
-                                      fontweight="bold", color="#1f1f1d", ha="left", va="bottom", zorder=9,
-                                      linespacing=1.0, path_effects=[pe.withStroke(linewidth=2.2, foreground="white")]))
+            a = ax.annotate(txt, (loc[j], lac[j]), xytext=(4, 4), textcoords="offset points", fontsize=7.4,
+                            fontweight="bold", color="#1f1f1d", ha="left", va="bottom", zorder=9,
+                            linespacing=1.0, path_effects=[pe.withStroke(linewidth=2.2, foreground="white")])
+            # first corner round the line's dot that covers no city dot (and no earlier time label)
+            best = None
+            for (dx, dy), ha, va in (((4, 4), "left", "bottom"), ((-4, -4), "right", "top"),
+                                     ((4, -4), "left", "top"), ((-4, 4), "right", "bottom")):
+                a.xyann = (dx, dy)
+                a.set_ha(ha)
+                a.set_va(va)
+                bb = a.get_window_extent(rend)
+                q = 5 * fig.dpi / 72
+                hit = sum(1 for x, y in dots if bb.x0 - q < x < bb.x1 + q and bb.y0 - q < y < bb.y1 + q)
+                # a label that hits another time label or a line name would be dropped by declutter(): avoid harder
+                hit += 10 * sum(1 for o in labels + [l_ for l_ in lines if l_ is not None]
+                                if bb.overlaps(o.get_window_extent(rend)))
+                if best is None or hit < best[0]:
+                    best = (hit, (dx, dy), ha, va)
+                if hit == 0:
+                    break
+            a.xyann = best[1]
+            a.set_ha(best[2])
+            a.set_va(best[3])
+            labels.append(a)
     # country and sea names
     names = []
     for _, row in ctr.iterrows():
@@ -262,10 +290,8 @@ def strip_map(k, title, lon0, lon1, lat0, lat1, rows):
     first = [t_ for t_ in lines + labels if t_ is not None]
     MK.declutter(ax, first=first)
     # computed cities (red dot inside totality) with duration or obscuration
-    shown = [rr for rr in rows if lon0 < rr["lon"] < lon1 and lat0 < rr["lat"] < lat1 and rr["magnitude"] > 0]
     for rr in sorted(shown, key=lambda q: -q["duration_s"]):
         inside = rr["duration_s"] > 0
-        ax.plot(rr["lon"], rr["lat"], "o", ms=5, mfc=RED if inside else INK, mec="white", mew=0.9, zorder=9)
         val = I.fmt_dur(rr["duration_s"]) if inside else I.pct(rr["obscuration"] * 100, 0)
         MK.place_label(ax, f"{rr['name']}\n{val}", (rr["lon"], rr["lat"]), size=8.2, prefer=1, zorder=10,
                        fontweight="bold")

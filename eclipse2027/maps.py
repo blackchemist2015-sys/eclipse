@@ -305,11 +305,93 @@ def draw_cities(ax, cities, lon0, lon1, lat0, lat1, utc, fontsize=7.5, show_valu
             txt = f"{I.place(name)}\n{val}"
         else:
             txt = I.place(name)
-        ax.annotate(txt, (lo, la), xytext=(-5 if AR else 5, 3), textcoords="offset points",
-                    fontsize=fontsize + (1.5 if big else 0) + (0.6 if AR else 0),
-                    ha="right" if AR else "left", multialignment="right" if AR else "left",
-                    color=INK, zorder=9, path_effects=halo, fontweight="bold" if big else "normal",
-                    linespacing=1.05)
+        ann = ax.annotate(txt, (lo, la), xytext=(-5 if AR else 5, 3), textcoords="offset points",
+                          fontsize=fontsize + (1.5 if big else 0) + (0.6 if AR else 0),
+                          ha="right" if AR else "left", multialignment="right" if AR else "left",
+                          color=INK, zorder=9, path_effects=halo, fontweight="bold" if big else "normal",
+                          linespacing=1.05)
+        if not hasattr(ax.figure, "_city_labels"):
+            ax.figure._city_labels = []
+        ax.figure._city_labels.append((ann, ax, (lo, la), 8 if big else 4.5))
+
+
+# where a city label may go around its dot, first choice first (offsets in points, for Arabic; mirrored for English)
+_LABEL_SPOTS = [((-5, 3), "right", "baseline"), ((5, 3), "left", "baseline"), ((-5, -4), "right", "top"),
+                ((5, -4), "left", "top"), ((0, 5), "center", "bottom"), ((0, -6), "center", "top"),
+                ((-7, 0), "right", "center"), ((7, 0), "left", "center")]
+
+
+def _place_city_labels(fig, dpi):
+    """Move each city label to the first spot round its dot where it covers no other label, dot, key or
+    frame edge (measured at the saved resolution and at the size the print lettering will grow to)."""
+    labs = getattr(fig, "_city_labels", [])
+    if not labs:
+        return
+    old = fig.dpi
+    fig.set_dpi(dpi)
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    grow = float(os.environ.get("MAP_TEXT_SCALE", "1") or 1) ** 0.5
+
+    def box(a):
+        b = a.get_window_extent(r)
+        return np.array([b.x0, b.y0, b.x1, b.y1])
+
+    def cover(b, boxes):
+        if not len(boxes):
+            return 0.0
+        B = np.asarray(boxes)
+        w = np.clip(np.minimum(b[2], B[:, 2]) - np.maximum(b[0], B[:, 0]), 0, None)
+        h = np.clip(np.minimum(b[3], B[:, 3]) - np.maximum(b[1], B[:, 1]), 0, None)
+        return float((w * h).sum())
+
+    mine = {id(a[0]) for a in labs}
+    dots = []
+    for ann, ax, xy, ms in labs:
+        x, y = ax.transData.transform(xy)
+        q = ms / 2 * dpi / 72 + 1
+        dots.append([x - q, y - q, x + q, y + q])
+    hard, soft = [], []
+    for ax in {id(a[1]): a[1] for a in labs}.values():
+        for t in ax.texts:
+            if id(t) not in mine and t.get_visible() and t.get_text().strip():
+                soft.append(box(t))
+        for ch in ax.child_axes:                        # colour keys
+            b = ch.get_tightbbox(r)
+            hard.append([b.x0, b.y0, b.x1, b.y1])
+        ab = ax.get_window_extent(r)
+        for p in ax.patches:                            # the white panels behind the keys
+            b = p.get_window_extent(r)
+            if 0 < b.width * b.height < 0.3 * ab.width * ab.height:
+                hard.append([b.x0, b.y0, b.x1, b.y1])
+    placed = []
+    for k, (ann, ax, xy, ms) in enumerate(labs):
+        fs = ann.get_fontsize()
+        ann.set_fontsize(fs * grow)
+        ab = ax.get_window_extent(r)
+        frame = np.array([ab.x0, ab.y0, ab.x1, ab.y1])
+        others = [d for j, d in enumerate(dots) if j != k]
+        best = None
+        for (dx, dy), ha, va in _LABEL_SPOTS:
+            if not AR:
+                dx, ha = -dx, {"right": "left", "left": "right"}.get(ha, ha)
+            ann.xyann = (dx, dy)
+            ann.set_ha(ha)
+            ann.set_va(va)
+            b = box(ann)
+            out = (b[2] - b[0]) * (b[3] - b[1]) - cover(b, [frame])
+            score = 10 * (cover(b, placed) + cover(b, others) + cover(b, hard) + out) + cover(b, soft)
+            if best is None or score < best[0] - 1e-6:
+                best = (score, (dx, dy), ha, va)
+            if score == 0:
+                break
+        _s, best_xy, ha, va = best
+        ann.xyann = best_xy
+        ann.set_ha(ha)
+        ann.set_va(va)
+        placed.append(box(ann))
+        ann.set_fontsize(fs)
+    fig.set_dpi(old)
 
 
 def add_colorbars(fig, ax, show_obs=True, show_dur=True):
@@ -346,14 +428,20 @@ def footer(fig, extra=""):
 def save(fig, name):
     os.makedirs(MAPS, exist_ok=True)
     path = os.path.join(MAPS, name + ".png")
+    dpi = 400 if getattr(fig, "_print", False) else 150 / _FS
+    if not getattr(fig, "_nogrow", False):
+        _place_city_labels(fig, dpi)
     if os.environ.get("MAP_TEXT_SCALE") and not getattr(fig, "_nogrow", False):   # larger lettering for the printed book (see book/textgrow.py)
         import sys
         sys.path.insert(0, os.path.join(ROOT, "book"))
         from textgrow import grow_text
-        grow_text(fig, os.environ["MAP_TEXT_SCALE"], name=name)
+        grow_text(fig, os.environ["MAP_TEXT_SCALE"], name=name, dpi=dpi)
     if _FS != 1 or getattr(fig, "_print", False):
+        old = fig.dpi
+        fig.set_dpi(dpi)                           # measure the titles at the resolution they are saved at
         _fit_titles(fig)
-    fig.savefig(path, dpi=400 if getattr(fig, "_print", False) else 150 / _FS, facecolor="white")
+        fig.set_dpi(old)
+    fig.savefig(path, dpi=dpi, facecolor="white")
     plt.close(fig)
     print("wrote", os.path.relpath(path, ROOT))
     return path

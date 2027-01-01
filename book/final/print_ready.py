@@ -161,6 +161,71 @@ def fix_document(xml, ssz):
                 sp.set(q("line"), str(int(round(PITCH * m / BODY_PT * 20))))
                 sp.set(q("lineRule"), "atLeast")
                 changed["atleast"] += 1
+    # every top-level heading opens a page (in the source "تعريف بالحدث" had no break and so followed the
+    # preface on the same page); a heading right under another one stays with it
+    kids = list(body)
+
+    def breaks(el):
+        return el.find("w:pPr/w:pageBreakBefore", NS) is not None or any(
+            b.get(q("type")) == "page" for b in el.iter(q("br")))
+
+    def style(el):
+        st = el.find("w:pPr/w:pStyle", NS) if el.tag == q("p") else None
+        return st.get(q("val")) if st is not None else ""
+
+    for i, el in enumerate(kids):
+        if style(el) != "Heading1" or breaks(el):
+            continue
+        # a chapter opener (break, picture, number, "الفصل ...", title) already starts its page
+        if style(kids[i - 1]) == "Heading1" or any(breaks(e) for e in kids[max(0, i - 8):i]):
+            continue
+        ppr = el.find("w:pPr", NS)
+        pos = max([k + 1 for k, c in enumerate(ppr) if c.tag in (q("pStyle"), q("keepNext"), q("keepLines"))] + [0])
+        ppr.insert(pos, etree.Element(q("pageBreakBefore")))
+        changed["h1_break"] = changed.get("h1_break", 0) + 1
+    # an empty line just before a page break can spill onto a page of its own (after the table of
+    # "تعريف بالحدث" it made a blank page); drop such lines
+    kids = list(body)
+    dropped = 0
+    for el, nxt in zip(kids, kids[1:]):
+        if (el.tag == q("p") and nxt.tag == q("p") and nxt.find("w:pPr/w:pageBreakBefore", NS) is not None
+                and not breaks(el) and not "".join(t.text or "" for t in el.iter(q("t"))).strip()
+                and not any(e.tag in (q("drawing"), q("pict"), q("object"), q("sectPr"), q("fldChar"))
+                            for e in el.iter())):
+            ppr = nxt.find("w:pPr", NS)
+            at = list(nxt).index(ppr) + 1 if ppr is not None else 0
+            for bm in el.findall("w:bookmarkStart", NS) + el.findall("w:bookmarkEnd", NS):
+                nxt.insert(at, bm)
+                at += 1
+            body.remove(el)
+            dropped += 1
+    changed["empty_before_break"] = dropped
+    # a page break alone on its own line makes a blank page whenever that line falls just past the end of
+    # a full page (it did after the table of "تعريف بالحدث"); the next paragraph gets "page break before"
+    # instead
+    kids = list(body)
+    moved = 0
+    for el, nxt in zip(kids, kids[1:]):
+        if (el.tag == q("p") and nxt.tag == q("p") and el.find("w:pPr/w:pageBreakBefore", NS) is None
+                and not "".join(t.text or "" for t in el.iter(q("t"))).strip()
+                and [b.get(q("type")) for b in el.iter(q("br"))] == ["page"]
+                and not any(e.tag in (q("drawing"), q("pict"), q("object"), q("sectPr"), q("fldChar"))
+                            for e in el.iter())):
+            ppr = nxt.find("w:pPr", NS)
+            if ppr is None:
+                ppr = etree.Element(q("pPr"))
+                nxt.insert(0, ppr)
+            if ppr.find("w:pageBreakBefore", NS) is None:
+                pos = max([k + 1 for k, c in enumerate(ppr) if c.tag in (q("pStyle"), q("keepNext"), q("keepLines"))]
+                          + [0])
+                ppr.insert(pos, etree.Element(q("pageBreakBefore")))
+            at = list(nxt).index(ppr) + 1
+            for bm in el.findall("w:bookmarkStart", NS) + el.findall("w:bookmarkEnd", NS):
+                nxt.insert(at, bm)
+                at += 1
+            body.remove(el)
+            moved += 1
+    changed["break_lines"] = moved
     # the author's introduction ran two lines onto a page of its own (the signature); half the space
     # between its paragraphs and a line pitch of 16.3 pt instead of 17 keep it on its two pages, as in
     # the Word layout

@@ -1,6 +1,7 @@
 """Arabic eclipse maps for any eclipse (used by the book chapters)."""
 import geopandas as gpd
 import numpy as np
+from matplotlib.transforms import Bbox
 from matplotlib.colors import BoundaryNorm, ListedColormap
 
 from common import (A, BLUE, INK, INK2, MUTED, ORANGE, RED, ROOT, halo, plt)
@@ -186,6 +187,19 @@ def place_label(ax, txt, xy, size=8, color=INK, prefer=0, zorder=9, **kw):
     live = [t for t in ax.texts if t.get_visible() and t.get_text().strip()]
     hard = placed + [t.get_window_extent(r) for t in live if t.get_gid() not in ("clabel", "admin", "label")]
     soft = [t.get_window_extent(r) for t in live if t.get_gid() == "admin"]
+    # dots and markers already drawn (but not the one being labelled): a label should not hide them
+    dots = []
+    px = ax.transData.transform(xy)
+    for ln in ax.lines:
+        if not ln.get_visible() or ln.get_marker() in (None, "", "None", " ", ",", "none"):
+            continue
+        pts = np.asarray(ln.get_xydata())
+        if len(pts) == 0 or len(pts) > 400:
+            continue
+        q = ln.get_markersize() / 2 * fig.dpi / 72 + 0.5
+        for x, y in ln.get_transform().transform(pts):
+            if np.isfinite(x) and np.isfinite(y) and np.hypot(x - px[0], y - px[1]) > 1.0:
+                dots.append(Bbox([[x - q, y - q], [x + q, y + q]]))
     axbb = ax.get_window_extent(r)
     order = OFFSETS[prefer:] + OFFSETS[:prefer]
 
@@ -197,7 +211,8 @@ def place_label(ax, txt, xy, size=8, color=INK, prefer=0, zorder=9, **kw):
             bb = a.get_window_extent(r)
             hits = [_overlap(bb, o) for o in hard]
             out = max(0, axbb.x0 - bb.x0) + max(0, bb.x1 - axbb.x1) + max(0, axbb.y0 - bb.y0) + max(0, bb.y1 - axbb.y1)
-            score = sum(h for h, _ in hits) + 0.3 * sum(_overlap(bb, o)[0] for o in soft) + out * 50
+            score = (sum(h for h, _ in hits) + 0.3 * sum(_overlap(bb, o)[0] for o in soft) + out * 50
+                     + 2.0 * sum(_overlap(bb, o)[0] for o in dots))
             if best_score is None or score < best_score:
                 if best is not None:
                     best.remove()
@@ -209,10 +224,10 @@ def place_label(ax, txt, xy, size=8, color=INK, prefer=0, zorder=9, **kw):
         return best, best_frac
 
     best, frac = attempt(txt)
-    if frac > 0.12 and "\n" in txt:
+    if frac > 0.03 and "\n" in txt:
         best.remove()
         best, frac = attempt(txt.split("\n")[0])
-    if frac > 0.12:
+    if frac > 0.03:
         best.remove()
         return None
     placed.append(best.get_window_extent(r))

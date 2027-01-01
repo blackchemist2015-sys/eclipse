@@ -328,7 +328,7 @@ def fig_hdr_example():
     for i, (t1, t2, im) in enumerate(panels):
         c, r = i % 2, i // 2
         x = 0.52 - c * 0.48
-        y0, ph = 0.535 - r * 0.385, 0.32
+        y0, ph = 0.565 - r * 0.40, 0.28                 # room between the rows for the (enlarged) labels
         ax = fig.add_axes([x, y0, 0.44, ph])
         ax.imshow(im, cmap="gray", vmin=0, vmax=1)
         ax.axis("off")

@@ -293,7 +293,7 @@ def save(fig, chapter, slug, caption, kind="infographic"):
         CATALOGUE.append(dict(chapter=chapter, number=f"{chapter}-{n}", number_ar=A(f"{n}") + "-" + A(f"{chapter}"),
                               file=os.path.relpath(path, os.path.join(ROOT, "book")), caption=caption, kind=kind))
         return path
-    grow_text(fig, name=fname)
+    grow_text(fig, name=fname, dpi=DPI)
     make_room_for_footer(fig)
     check_overlaps(fig, fname)
     fig.savefig(path, dpi=DPI, facecolor=fig.get_facecolor())

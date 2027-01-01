@@ -1109,7 +1109,8 @@ def fig_top_view_seasons():
         aligned = k in (0, 2)
         ax.text(ex, ey - 0.07, "موسم كسوف" if aligned else "لا كسوف", ha="center",
                 color=SUN if aligned else "#8a96a8", fontsize=10, fontweight="bold" if aligned else "normal")
-    ax.text(0.94, 0.10, "الخط الأحمر: خط العقد (يدور ببطء دورة كاملة كل ١٨٫٦ سنة)", ha="right", color="#ff9b94", fontsize=9.5)
+    ax.text(0.05, 0.84, "الخط الأحمر: خط العقد\n(يدور ببطء دورة كاملة كل ١٨٫٦ سنة)", ha="left", va="top",
+            multialignment="right", color="#ff9b94", fontsize=9.5, linespacing=1.5)
     footer(fig, "رسم تخطيطي غير مقيس؛ يبين ثبات اتجاه خط العقد تقريبًا أثناء دوران الأرض حول الشمس.", color="#8a96a8")
     save(fig, CH, "node_line_seasons", "اتجاه خط العقد وتفسير حدوث موسمين للكسوف كل عام.")
 
